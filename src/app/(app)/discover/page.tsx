@@ -1,0 +1,173 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Compass, Info, Plus, Search } from "lucide-react";
+import { PageHeader } from "@/components/app/page-header";
+import { DiscoverFilters } from "@/components/discover/filters";
+import { OpportunityCard } from "@/components/discover/opportunity-card";
+import { buttonVariants } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Alert } from "@/components/ui/form-controls";
+import { requireOnboardedUser } from "@/lib/auth/session";
+import { SORTS, effectiveSort, parseDiscoverParams, toQueryString } from "@/lib/discovery-params";
+import { createClient } from "@/lib/supabase/server";
+import { searchOpportunities } from "@/server/discovery";
+
+export const metadata: Metadata = { title: "Discover" };
+
+export default async function DiscoverPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await requireOnboardedUser();
+  const params = parseDiscoverParams(await searchParams);
+  const sort = effectiveSort(params);
+
+  const supabase = await createClient();
+  const [{ data: sources }, result] = await Promise.all([
+    supabase.from("opportunity_sources").select("key, name, status, last_success_at").order("name"),
+    searchOpportunities(user.id, params).then(
+      (r) => ({ ok: true as const, ...r }),
+      (e: Error) => {
+        console.error("[discover]", e);
+        return { ok: false as const };
+      },
+    ),
+  ]);
+  const liveSources = (sources ?? []).filter((s) => s.status === "active" && s.key !== "user_submitted");
+  const neverSynced = liveSources.every((s) => !s.last_success_at);
+  const filtersActive = toQueryString({ ...params, q: "", sort: null, page: 1 }) !== "";
+
+  return (
+    <>
+      <PageHeader
+        title="Discover"
+        description="Jobs, freelance work and contracts from permitted sources, matched to your profile."
+        actions={
+          <>
+            <Link href="/discover/sources" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              <Info aria-hidden /> Sources
+            </Link>
+            <Link href="/discover/new" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Plus aria-hidden /> Add one you found
+            </Link>
+          </>
+        }
+      />
+
+      <form method="get" action="/discover" className="mb-6 flex flex-col gap-2 sm:flex-row" role="search">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden />
+          <input
+            name="q"
+            type="search"
+            defaultValue={params.q}
+            placeholder="Job title, skill or company"
+            aria-label="Search opportunities"
+            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus-visible:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-200"
+          />
+        </div>
+        {/* Keep current filters when searching. */}
+        {[...new URLSearchParams(toQueryString({ ...params, q: "", sort: null, page: 1 }))].map(([k, v], i) => (
+          <input key={`${k}-${i}`} type="hidden" name={k} value={v} />
+        ))}
+        <select name="sort" defaultValue={sort} aria-label="Sort by" className="h-11 rounded-lg border border-line bg-surface px-3 text-sm">
+          {Object.entries(SORTS).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className={buttonVariants({ size: "lg" })}>
+          Search
+        </button>
+      </form>
+
+      <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
+        <aside aria-label="Filters" className="lg:sticky lg:top-20 lg:self-start">
+          <details className="lg:hidden" open={filtersActive}>
+            <summary className={buttonVariants({ variant: "secondary", size: "sm" })}>Filters{filtersActive ? " (on)" : ""}</summary>
+            <div className="mt-3">
+              <DiscoverFilters params={params} sources={(sources ?? []).map((s) => ({ key: s.key, name: s.name }))} />
+            </div>
+          </details>
+          <div className="hidden lg:block">
+            <DiscoverFilters params={params} sources={(sources ?? []).map((s) => ({ key: s.key, name: s.name }))} />
+          </div>
+        </aside>
+
+        <section aria-live="polite" className="min-w-0 space-y-4">
+          {!result.ok ? (
+            <Alert tone="error">We couldn&apos;t load opportunities right now. Refresh to try again.</Alert>
+          ) : result.total === 0 ? (
+            neverSynced && !params.q && !filtersActive ? (
+              <EmptyState
+                icon={Compass}
+                title="No opportunities yet"
+                description={
+                  <>
+                    Listings appear once the sources have been fetched. If you run this app yourself, run <code className="rounded bg-muted px-1">npm run ingest</code> (see the README). Meanwhile, you can{" "}
+                    <Link href="/discover/new" className="text-brand-700 hover:underline">
+                      add an opportunity you found
+                    </Link>
+                    .
+                  </>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={Search}
+                title="No matches for that search"
+                description="Try fewer filters, a broader keyword, or a different country."
+                action={
+                  <Link href="/discover" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                    Clear search and filters
+                  </Link>
+                }
+              />
+            )
+          ) : (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-ink-soft">
+                <p>
+                  {result.total.toLocaleString("en-GB")} {result.total === 1 ? "opportunity" : "opportunities"}
+                  {sort === "match" ? ", best matches first" : ""}
+                </p>
+                {result.matchCapped ? <p className="text-xs text-ink-faint">Ranking the 300 newest results by match.</p> : null}
+              </div>
+              {result.profileIsEmpty ? (
+                <Alert tone="info">
+                  Add skills and target roles to{" "}
+                  <Link href="/profile" className="font-medium underline">
+                    your profile
+                  </Link>{" "}
+                  to get match scores.
+                </Alert>
+              ) : null}
+              {result.rows.map((row) => (
+                <OpportunityCard key={row.id} row={row} />
+              ))}
+              {result.pageCount > 1 ? (
+                <nav aria-label="Pagination" className="flex items-center justify-between pt-2 text-sm">
+                  {params.page > 1 ? (
+                    <Link href={`/discover${toQueryString(params, { page: params.page - 1 })}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                      Previous
+                    </Link>
+                  ) : (
+                    <span />
+                  )}
+                  <span className="text-ink-faint">
+                    Page {params.page} of {result.pageCount}
+                  </span>
+                  {params.page < result.pageCount ? (
+                    <Link href={`/discover${toQueryString(params, { page: params.page + 1 })}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                      Next
+                    </Link>
+                  ) : (
+                    <span />
+                  )}
+                </nav>
+              ) : null}
+            </>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

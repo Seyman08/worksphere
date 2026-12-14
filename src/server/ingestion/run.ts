@@ -1,0 +1,188 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { normaliseSupabaseUrl } from "@/lib/env";
+import { ADAPTERS, missingEnv } from "./adapters";
+import { createFetchJson } from "./http";
+import { toIngestItem } from "./transform";
+import type { FetchJson, IngestItem } from "./types";
+
+export type SourceResult = {
+  source: string;
+  status: "succeeded" | "partial" | "failed" | "skipped";
+  fetched: number;
+  created: number;
+  updated: number;
+  unchanged: number;
+  duplicates: number;
+  invalid: number;
+  expired: number;
+  message?: string;
+};
+
+const BATCH_SIZE = 100;
+
+export function createServiceClient(): SupabaseClient {
+  const url = normaliseSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) throw new Error("Ingestion needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+type SourceRow = { id: string; key: string; status: string; config: Record<string, unknown>; poll_interval_minutes: number; last_synced_at: string | null; consecutive_failures: number };
+
+/**
+ * Runs every active source that is due (or the named ones, when forced).
+ * Each source is isolated: one failing source never stops the others.
+ */
+export async function runIngestion(options: {
+  db?: SupabaseClient;
+  fetchJson?: FetchJson;
+  only?: string[];
+  force?: boolean;
+  log?: (msg: string) => void;
+} = {}): Promise<SourceResult[]> {
+  const db = options.db ?? createServiceClient();
+  const fetchJson = options.fetchJson ?? createFetchJson();
+  const log = options.log ?? ((m: string) => console.log(`[ingest] ${m}`));
+
+  const { data: sources, error } = await db
+    .from("opportunity_sources")
+    .select("id, key, status, config, poll_interval_minutes, last_synced_at, consecutive_failures")
+    .neq("kind", "user_submitted");
+  if (error) throw new Error(`Could not load sources: ${error.message}`);
+
+  const results: SourceResult[] = [];
+  for (const source of (sources ?? []) as SourceRow[]) {
+    if (options.only?.length && !options.only.includes(source.key)) continue;
+    const adapter = ADAPTERS[source.key];
+    const base = { source: source.key, fetched: 0, created: 0, updated: 0, unchanged: 0, duplicates: 0, invalid: 0, expired: 0 };
+
+    if (!adapter) {
+      results.push({ ...base, status: "skipped", message: "No connector for this source." });
+      continue;
+    }
+    const missing = missingEnv(source.key);
+    if (missing.length) {
+      results.push({ ...base, status: "skipped", message: `Add ${missing.join(" and ")} to your environment to use this source.` });
+      continue;
+    }
+    if (source.status !== "active") {
+      results.push({ ...base, status: "skipped", message: `Status is ${source.status}; not syncing.` });
+      continue;
+    }
+    const due = !source.last_synced_at || Date.now() - Date.parse(source.last_synced_at) >= source.poll_interval_minutes * 60_000;
+    if (!due && !options.force) {
+      results.push({ ...base, status: "skipped", message: "Not due yet." });
+      continue;
+    }
+    results.push(await syncSource(db, source, adapter, fetchJson, log));
+  }
+  return results;
+}
+
+async function syncSource(
+  db: SupabaseClient,
+  source: SourceRow,
+  adapter: (typeof ADAPTERS)[string],
+  fetchJson: FetchJson,
+  log: (msg: string) => void,
+): Promise<SourceResult> {
+  const result: SourceResult = { source: source.key, status: "succeeded", fetched: 0, created: 0, updated: 0, unchanged: 0, duplicates: 0, invalid: 0, expired: 0 };
+  const started = new Date();
+  const { data: syncLog } = await db.from("source_sync_logs").insert({ source_id: source.id, started_at: started.toISOString() }).select("id").single();
+  const errors: string[] = [];
+  const failedBoards: string[] = [];
+
+  try {
+    const listings = await adapter.fetchListings(
+      source.config ?? {},
+      fetchJson,
+      (m) => {
+        log(m);
+        errors.push(m);
+      },
+      (m, boardId) => {
+        log(`FAILED ${m}`);
+        errors.push(m);
+        failedBoards.push(boardId ?? "");
+      },
+    );
+    if (failedBoards.length) result.message = `${failedBoards.length} board(s) failed: ${failedBoards.join(", ")}.`;
+    result.fetched = listings.length;
+    log(`${source.key}: fetched ${listings.length} listing(s)`);
+
+    const items: IngestItem[] = [];
+    const seen = new Set<string>();
+    for (const listing of listings) {
+      const item = toIngestItem(listing);
+      if (!item) {
+        result.invalid++;
+        continue;
+      }
+      // Search-based sources return the same job for several queries.
+      if (seen.has(item.external_id)) continue;
+      seen.add(item.external_id);
+      items.push(item);
+    }
+
+    for (let i = 0; i < items.length; i += BATCH_SIZE) {
+      const { data, error } = await db.rpc("ingest_batch", { p_source: source.id, p_items: items.slice(i, i + BATCH_SIZE) });
+      if (error) {
+        result.status = "partial";
+        errors.push(`Batch ${i / BATCH_SIZE + 1}: ${error.message}`);
+        continue;
+      }
+      const counts = data as { created: number; updated: number; unchanged: number; duplicates: number };
+      result.created += counts.created;
+      result.updated += counts.updated;
+      result.unchanged += counts.unchanged;
+      result.duplicates += counts.duplicates;
+    }
+
+    // Only expire when every batch saved; a failed batch could otherwise make
+    // live jobs look closed. Boards that failed to load are left untouched.
+    if (result.status === "succeeded") {
+      const { data: expired, error } = await db.rpc("expire_stale_opportunities", {
+        p_source: source.id,
+        p_run_started: started.toISOString(),
+        p_complete_feed: adapter.completeFeed,
+        p_max_age_days: adapter.maxAgeDays,
+        p_skip_prefixes: failedBoards.filter(Boolean).map((b) => `${b}:`),
+      });
+      if (error) errors.push(`Expiry: ${error.message}`);
+      else result.expired = Number(expired ?? 0);
+    }
+
+    if (failedBoards.length && result.status === "succeeded") result.status = "partial";
+    await db
+      .from("opportunity_sources")
+      .update({ last_synced_at: new Date().toISOString(), last_success_at: new Date().toISOString(), consecutive_failures: 0 })
+      .eq("id", source.id);
+  } catch (error) {
+    result.status = "failed";
+    result.message = (error as Error).message;
+    errors.push(result.message);
+    await db
+      .from("opportunity_sources")
+      .update({ last_synced_at: new Date().toISOString(), consecutive_failures: source.consecutive_failures + 1 })
+      .eq("id", source.id);
+  }
+
+  if (syncLog?.id) {
+    await db
+      .from("source_sync_logs")
+      .update({
+        finished_at: new Date().toISOString(),
+        status: result.status,
+        fetched_count: result.fetched,
+        created_count: result.created,
+        updated_count: result.updated + result.unchanged,
+        duplicate_count: result.duplicates,
+        invalid_count: result.invalid,
+        expired_count: result.expired,
+        error_message: errors.length ? errors.slice(0, 5).join(" | ").slice(0, 2000) : null,
+      })
+      .eq("id", syncLog.id);
+  }
+  log(`${source.key}: ${result.status} (new ${result.created}, updated ${result.updated}, unchanged ${result.unchanged}, duplicates ${result.duplicates}, expired ${result.expired})`);
+  return result;
+}

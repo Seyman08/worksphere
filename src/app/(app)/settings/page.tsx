@@ -1,0 +1,108 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PageHeader } from "@/components/app/page-header";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { requireOnboardedUser } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import { AccountForm, DangerZone, NotificationForm, SessionsCard } from "./settings-forms";
+
+export const metadata: Metadata = { title: "Settings" };
+
+export default async function SettingsPage() {
+  const user = await requireOnboardedUser();
+  const supabase = await createClient();
+  const { data: prefs } = await supabase
+    .from("notification_preferences")
+    .select("in_app_enabled, email_enabled, browser_enabled, email_digest")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  return (
+    <>
+      <PageHeader title="Settings" description="Your account, notifications and privacy." />
+      <div className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Account</CardTitle>
+            <CardDescription>Signed in as {user.email}.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AccountForm defaults={{ fullName: user.fullName ?? "", primaryMode: user.primaryMode ?? "multiple" }} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Password</CardTitle>
+            <CardDescription>We&apos;ll email you a secure link to choose a new password.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link href="/forgot-password" className={buttonVariants({ variant: "secondary" })}>
+              Change password
+            </Link>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Notifications</CardTitle>
+            <CardDescription>Choose how we tell you about reminders and updates.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <NotificationForm
+              defaults={{
+                inApp: prefs?.in_app_enabled ?? true,
+                email: prefs?.email_enabled ?? true,
+                browser: prefs?.browser_enabled ?? false,
+                emailDigest: (prefs?.email_digest as "instant" | "daily" | "weekly" | "off") ?? "instant",
+              }}
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Plan</CardTitle>
+            <CardDescription>
+              You&apos;re on the <span className="capitalize">{user.planCode}</span> plan.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/settings/billing" className={buttonVariants({ variant: "secondary" })}>
+                Plans and billing
+              </Link>
+              <Link href="/settings/email" className={buttonVariants({ variant: "secondary" })}>
+                Email forwarding and inbox
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+
+        <SessionsCard />
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Your data</CardTitle>
+            <CardDescription>
+              Download everything you&apos;ve stored with us as a JSON file. Read how we use it in our{" "}
+              <Link href="/legal/privacy" className="text-brand-700 hover:underline">
+                privacy policy
+              </Link>
+              .
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {/* A plain link so the browser handles the file download. */}
+            <a href="/api/account/export" className={buttonVariants({ variant: "secondary" })} download>
+              Download my data
+            </a>
+          </CardContent>
+        </Card>
+
+        <DangerZone email={user.email} />
+      </div>
+    </>
+  );
+}
