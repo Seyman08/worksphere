@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { withJobLog } from "@/server/jobs";
 import { runIngestion } from "@/server/ingestion/run";
+import { runJobAlerts } from "@/server/alerts/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -20,7 +21,9 @@ export async function GET(request: NextRequest) {
   if (!authorised(request)) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   try {
     const results = await withJobLog("ingest", () => runIngestion());
-    return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results });
+    // New listings are in: tell people whose alerts match.
+    const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
+    return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results, alerts });
   } catch (error) {
     console.error("[cron/ingest]", error);
     return NextResponse.json({ ok: false, error: "Ingestion failed" }, { status: 500 });

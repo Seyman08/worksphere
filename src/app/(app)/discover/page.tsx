@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Compass, Info, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
+import { SaveSearchButton } from "@/components/alerts/alert-controls";
 import { DiscoverFilters } from "@/components/discover/filters";
 import { OpportunityCard } from "@/components/discover/opportunity-card";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { SORTS, effectiveSort, parseDiscoverParams, toQueryString } from "@/lib/discovery-params";
+import { SORTS, describeSearch, effectiveSort, parseDiscoverParams, toQueryString } from "@/lib/discovery-params";
 import { createClient } from "@/lib/supabase/server";
 import { searchOpportunities } from "@/server/discovery";
 
@@ -41,6 +42,10 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
         description="Jobs, freelance work and contracts from permitted sources, matched to your profile."
         actions={
           <>
+            <SaveSearchButton query={toQueryString({ ...params, page: 1, sort: null })} suggestedName={params.q || describeSearch(params)} />
+            <Link href="/alerts" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Job alerts
+            </Link>
             <Link href="/discover/sources" className={buttonVariants({ variant: "ghost", size: "sm" })}>
               <Info aria-hidden /> Sources
             </Link>

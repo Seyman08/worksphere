@@ -266,6 +266,10 @@ set plan_id = (select id from public.subscription_plans where code = 'pro')
 where user_id = (select id from public.users where email = 'you@example.com');
 ```
 
+## Job alerts
+
+On Discover, set your search and filters and click **Get alerts**. Each alert runs straight after the daily fetch of new listings (or once a day, or on Mondays, as chosen). It notifies you under the bell, and by email if reminder email is set up. Nobody is told twice about the same listing, or about listings they've already saved or tracked, and other people's privately added listings are never included. Manage alerts at `/alerts`. Free allows 3 alerts, Pro 20 and Premium 50 (`job_alerts` in `subscription_plans.limits`). For more frequent checks, call `/api/cron/alerts` with `Authorization: Bearer CRON_SECRET`.
+
 ## Reminders and notifications
 
 - **Automatic reminders:** a follow-up date on an application, project or saved listing creates a reminder. Each interview creates one a day before. A saved listing with a deadline creates one two days before it closes. These stay in step with the dates you enter, are removed when the record is closed, and reopen if you move the date.

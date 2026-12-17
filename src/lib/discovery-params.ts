@@ -47,7 +47,7 @@ export const discoverParamsSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && /^[A-Za-z]{2}$/.test(v) ? v.toUpperCase() : null)),
-  source: multi(["remoteok", "jobicy", "greenhouse", "lever", "ashby", "smartrecruiters", "user_submitted"] as const),
+  source: multi(["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "greenhouse", "lever", "ashby", "smartrecruiters", "user_submitted"] as const),
   minSalary: posInt(100_000_000),
   currency: z
     .string()
@@ -124,4 +124,29 @@ export function toQueryString(p: DiscoverParams, overrides: Partial<Record<strin
   for (const [k, v] of Object.entries({ ...base, ...overrides })) add(k, v);
   const s = qs.toString();
   return s ? `?${s}` : "";
+}
+
+/** Parses a stored query string ("q=x&work=remote&work=hybrid") back into params. */
+export function paramsFromQuery(query: string): DiscoverParams {
+  const raw: Record<string, string | string[]> = {};
+  for (const [k, v] of new URLSearchParams(query.replace(/^\?/, ""))) {
+    const prev = raw[k];
+    raw[k] = prev === undefined ? v : Array.isArray(prev) ? [...prev, v] : [prev, v];
+  }
+  return parseDiscoverParams(raw);
+}
+
+/** A short human description of the filters, e.g. "wordpress · Remote · UK". */
+export function describeSearch(p: DiscoverParams): string {
+  const bits: string[] = [];
+  if (p.q) bits.push(`“${p.q}”`);
+  if (p.type.length) bits.push(p.type.map((t) => CATEGORY_LABELS[t] ?? t).join("/"));
+  if (p.work.length) bits.push(p.work.map((w) => ARRANGEMENT_LABELS[w] ?? w).join("/"));
+  if (p.etype.length) bits.push(p.etype.map((t) => EMPLOYMENT_TYPE_LABELS[t] ?? t).join("/"));
+  if (p.level.length) bits.push(p.level.map((l) => LEVEL_LABELS[l] ?? l).join("/"));
+  if (p.country) bits.push(p.country);
+  if (p.minSalary && p.currency) bits.push(`${p.currency} ${p.minSalary.toLocaleString("en-GB")}+`);
+  if (p.minBudget) bits.push(`budget ${p.minBudget.toLocaleString("en-GB")}+`);
+  if (p.sponsorship) bits.push("visa sponsorship");
+  return bits.join(" · ") || "All listings";
 }

@@ -1,5 +1,5 @@
 export type Limits = Partial<
-  Record<"saved_opportunities" | "active_applications" | "document_storage_mb" | "profile_variants" | "ai_generations_monthly", number>
+  Record<"saved_opportunities" | "active_applications" | "document_storage_mb" | "profile_variants" | "ai_generations_monthly" | "job_alerts", number>
 >;
 export type Features = Partial<Record<string, boolean>>;
 

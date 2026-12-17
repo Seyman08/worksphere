@@ -35,4 +35,4 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/settings", label: "Settings", icon: Settings, milestone: 1 },
 ];
 
-export const PROTECTED_PREFIXES = [...NAV_ITEMS.map((i) => i.href), "/assistant", "/notifications", "/onboarding", "/admin"];
+export const PROTECTED_PREFIXES = [...NAV_ITEMS.map((i) => i.href), "/assistant", "/notifications", "/alerts", "/onboarding", "/admin"];
