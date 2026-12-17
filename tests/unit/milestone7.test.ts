@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { billingConfigured, planForPrice, priceIdFor, subscriptionToRow, type StripeSubscriptionLike } from "@/lib/billing";
-import { classify, looksJobRelated, matchApplication, unwrapForwarded, type MatchTarget } from "@/lib/email-intel";
+import { classify, decideEmail, gmailQueryTerms, matchApplication, unwrapForwarded, type MatchTarget } from "@/lib/email-intel";
 import { parseInbound, tokenFromAddress } from "@/lib/inbound-email";
 
 vi.mock("server-only", () => ({}));
@@ -52,13 +52,14 @@ describe("job emails", () => {
     expect(classify({ subject: "Interview invitation – Marketing Assistant", text: "Please share your availability." }).classification).toBe("interview_invite");
     expect(classify({ subject: "Your application", text: "Thank you for interviewing. Unfortunately we will not be moving forward." }).classification).toBe("rejection");
     expect(classify({ subject: "Next steps", text: "We are delighted to offer you the role." }).classification).toBe("offer");
-    expect(classify({ subject: "Coding challenge", text: "Please complete the HackerRank test." }).classification).toBe("assessment");
+    expect(classify({ subject: "Coding challenge", text: "For the position, please complete the HackerRank test." }).classification).toBe("assessment");
     expect(classify({ subject: "Weekly newsletter", text: "Our best deals" }).classification).toBe("general");
-    expect(classify({ subject: "Re: Quick question", text: "Sure, sounds good" }).classification).toBe("follow_up");
+    expect(classify({ subject: "Re: The role", text: "Sure, sounds good" }).classification).toBe("follow_up");
   });
-  it("only keeps job-related mail from connected inboxes", () => {
-    expect(looksJobRelated({ subject: "50% off shoes", text: "Sale ends today" }, false)).toBe(false);
-    expect(looksJobRelated({ subject: "Thank you for applying", text: "We received your application" }, false)).toBe(true);
+  it("doesn't call everyday emails rejections or interviews", () => {
+    expect(classify({ subject: "Your order", text: "Unfortunately your parcel is delayed." }).classification).toBe("general");
+    expect(classify({ subject: "Next steps for your account", text: "Schedule a call with our team." }).classification).toBe("general");
+    expect(classify({ subject: "Re: dinner", text: "ok" }).classification).toBe("general");
   });
   it("unwraps a Gmail forward to the original sender", () => {
     const m = unwrapForwarded({
@@ -90,6 +91,34 @@ describe("job emails", () => {
   it("doesn't guess when two applications match equally, or from generic senders", () => {
     expect(matchApplication(msg("no-reply@greenhouse-mail.io", "Social Media Manager application"), apps)).toBeNull();
     expect(matchApplication(msg("random@gmail.com", "Hello there"), apps)).toBeNull();
+  });
+});
+
+describe("cross-referencing a connected inbox with tracked applications", () => {
+  const tracked: MatchTarget[] = [
+    { id: "strat", kind: "employment", title: "Campaign Strategist", organisation_name: "Bloom Agency", contact_email: null, status: "applied" },
+    { id: "monzo", kind: "employment", title: "Marketing Assistant", organisation_name: "Monzo", contact_email: null, status: "applied" },
+  ];
+  const email = (fromEmail: string, subject: string, text: string) => ({ fromEmail, fromName: null, subject, text, date: null });
+
+  it("keeps a job email about a tracked role and suggests it", () => {
+    const d = decideEmail(email("no-reply@greenhouse-mail.io", "Your application for Campaign Strategist", "Thank you for applying. Unfortunately we won't be moving forward."), tracked);
+    expect(d).toMatchObject({ keep: true, match: { id: "strat", confidence: "medium" } });
+  });
+  it("ignores emails that mention a tracked word but aren't about the application", () => {
+    expect(decideEmail(email("news@marketingweek.com", "5 strategy tips", "Every campaign strategist should read this. Unfortunately…"), tracked).keep).toBe(false);
+    // The bank's own newsletter isn't about the Monzo job application.
+    expect(decideEmail(email("hello@monzo.com", "Your December statement", "Unfortunately your card payment failed."), tracked).keep).toBe(false);
+  });
+  it("ignores job emails about things you don't track", () => {
+    expect(decideEmail(email("jobs@other.com", "Your application for Data Analyst", "Thank you for applying."), tracked).keep).toBe(false);
+  });
+  it("keeps the company's own job email even without the title", () => {
+    expect(decideEmail(email("talent@monzo.com", "Interview invitation", "We'd like to invite you to interview for the role."), tracked)).toMatchObject({ keep: true, match: { id: "monzo" } });
+  });
+  it("builds a Gmail search from what you track", () => {
+    expect(gmailQueryTerms(tracked)).toBe('("Bloom Agency" OR "Campaign Strategist" OR "Monzo" OR "Marketing Assistant")');
+    expect(gmailQueryTerms([])).toBeNull();
   });
 });
 

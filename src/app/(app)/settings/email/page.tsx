@@ -79,7 +79,7 @@ export default async function EmailSettingsPage({ searchParams }: { searchParams
           <CardHeader>
             <CardTitle>Connect your inbox</CardTitle>
             <CardDescription>
-              Read-only access. We look at your inbox from the last two weeks onwards and keep only job-related emails; nothing is sent, deleted or changed.
+              Read-only. We only look for emails that mention a company, job title or contact you track on Worksphere and talk about an application, interview, role or offer. Everything else is ignored. Nothing is sent, deleted or changed.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">

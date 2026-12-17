@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptJson, encryptJson } from "@/server/crypto";
-import { ingestEmail } from "./ingest";
+import { gmailQueryTerms } from "@/lib/email-intel";
+import { ingestEmail, loadMatchTargets } from "./ingest";
 import { freshTokens, recentMessages, ReauthRequired, type Provider, type Tokens } from "./providers";
 
 type Integration = { id: string; user_id: string; provider: Provider; token_ciphertext: string | null; last_synced_at: string | null };
@@ -17,8 +18,12 @@ export async function syncIntegration(admin: SupabaseClient, integration: Integr
     // First sync looks back 14 days; after that, from the last sync (with an hour of overlap).
     const since = integration.last_synced_at ? new Date(Date.parse(integration.last_synced_at) - 3_600_000) : new Date(Date.now() - 14 * 86_400_000);
     const startedAt = new Date().toISOString();
-    for (const email of await recentMessages(integration.provider, tokens.access_token, since)) {
-      const r = await ingestEmail(admin, integration.user_id, email, { origin: integration.provider, integrationId: integration.id, keepAll: false });
+    const targets = await loadMatchTargets(admin, integration.user_id);
+    // Nothing tracked yet means nothing to cross-reference: don't read the inbox.
+    const terms = gmailQueryTerms(targets);
+    const emails = terms ? await recentMessages(integration.provider, tokens.access_token, since, { gmailTerms: terms }) : [];
+    for (const email of emails) {
+      const r = await ingestEmail(admin, integration.user_id, email, { origin: integration.provider, integrationId: integration.id, keepAll: false, targets });
       if (r === "stored") counts.stored++;
       else if (r === "duplicate") counts.duplicate++;
       else counts.skipped++;

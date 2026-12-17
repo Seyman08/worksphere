@@ -110,9 +110,12 @@ function parseFrom(value: string): { email: string; name: string | null } {
 }
 
 /** Recent inbox messages since `since` (at most `limit`). */
-export async function recentMessages(p: Provider, token: string, since: Date, limit = 40): Promise<IncomingEmail[]> {
+export async function recentMessages(p: Provider, token: string, since: Date, opts: { limit?: number; gmailTerms?: string | null } = {}): Promise<IncomingEmail[]> {
+  const limit = opts.limit ?? 40;
   if (p === "gmail") {
-    const q = `in:inbox after:${Math.floor(since.getTime() / 1000)} -category:promotions -category:social`;
+    // Gmail only returns emails naming something the user tracks AND using job words.
+    const jobWords = "(application OR applied OR applying OR interview OR candidate OR position OR role OR vacancy OR recruiter OR recruitment OR offer OR shortlisted OR proposal)";
+    const q = `after:${Math.floor(since.getTime() / 1000)} -category:promotions -category:social -category:forums ${opts.gmailTerms ?? ""} ${jobWords}`.replace(/\s+/g, " ").trim();
     const list = await api<{ messages?: { id: string }[] }>(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${limit}&q=${encodeURIComponent(q)}`, token);
     const out: IncomingEmail[] = [];
     for (const { id } of list.messages ?? []) {

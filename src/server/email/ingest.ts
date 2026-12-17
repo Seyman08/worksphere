@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { CLASSIFICATION_LABELS, classify, looksJobRelated, matchApplication, unwrapForwarded, type MatchTarget, type Message } from "@/lib/email-intel";
+import { CLASSIFICATION_LABELS, classify, decideEmail, unwrapForwarded, type MatchTarget, type Message } from "@/lib/email-intel";
 
 export type IncomingEmail = Message & { externalId: string | null };
 type Origin = "forwarded" | "gmail" | "outlook";
@@ -17,7 +17,7 @@ export async function ingestEmail(
   admin: SupabaseClient,
   userId: string,
   email: IncomingEmail,
-  opts: { origin: Origin; integrationId?: string | null; keepAll: boolean },
+  opts: { origin: Origin; integrationId?: string | null; keepAll: boolean; targets?: MatchTarget[] },
 ): Promise<"stored" | "duplicate" | "skipped" | "gmail_confirmation"> {
   // Gmail asks the forwarding address to confirm before forwarding starts:
   // pass the confirmation straight to the user.
@@ -41,16 +41,12 @@ export async function ingestEmail(
     if (data) return "duplicate";
   }
 
-  const { data: apps } = await admin
-    .from("applications")
-    .select("id, kind, title, organisation_name, contact_email, status")
-    .eq("user_id", userId)
-    .is("deleted_at", null)
-    .order("updated_at", { ascending: false })
-    .limit(500);
-  const match = matchApplication(msg, (apps ?? []) as MatchTarget[]);
+  const apps = opts.targets ?? (await loadMatchTargets(admin, userId));
+  const decision = decideEmail(msg, apps);
+  // From a connected inbox, keep only emails tied to something the user tracks.
+  if (!opts.keepAll && !decision.keep) return "skipped";
+  const match = decision.match;
   const { classification, reason } = classify(msg);
-  if (!opts.keepAll && !looksJobRelated(msg, Boolean(match))) return "skipped";
 
   const linked = match?.confidence === "high" ? match.id : null;
   const { data: row, error } = await admin
@@ -81,7 +77,7 @@ export async function ingestEmail(
     throw new Error(`store email: ${error.message}`);
   }
 
-  const app = (apps ?? []).find((a) => a.id === (linked ?? match?.id));
+  const app = apps.find((a) => a.id === (linked ?? match?.id));
   if (linked) {
     await admin.from("application_events").insert({
       application_id: linked, user_id: userId, event_type: "email_received", origin: "email",
@@ -98,4 +94,16 @@ export async function ingestEmail(
     });
   }
   return "stored";
+}
+
+/** The user's tracked applications and projects that incoming emails are matched against. */
+export async function loadMatchTargets(admin: SupabaseClient, userId: string): Promise<MatchTarget[]> {
+  const { data } = await admin
+    .from("applications")
+    .select("id, kind, title, organisation_name, contact_email, status")
+    .eq("user_id", userId)
+    .is("deleted_at", null)
+    .order("updated_at", { ascending: false })
+    .limit(500);
+  return (data ?? []) as MatchTarget[];
 }

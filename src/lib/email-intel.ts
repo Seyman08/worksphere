@@ -57,8 +57,23 @@ const RULES: [Classification, RegExp][] = [
   ["interview_invite", /\binterview\b|\b(?:schedule|book|arrange) (?:a |an )?(?:call|chat|meeting|time)\b|\byour availability\b|\b(?:calendly|cal\.com)\b|\b(?:phone|video) (?:screen|call)\b|\bspeak with you\b|\bnext (?:step|stage)s?\b/i],
 ];
 
-/** First matching rule wins (offers and rejections often also mention interviews). */
+/**
+ * Is the email about a job or freelance process at all (an application, an
+ * interview, a role, an offer)? Words like "unfortunately" or "next steps"
+ * mean nothing on their own: newsletters and shops use them too.
+ */
+const JOB_CONTEXT = /\b(?:your application|application (?:for|to)|applied (?:for|to)|applying (?:for|to)|thank(?:s| you) for (?:applying|your application|your interest in)|your interest in (?:the|this|our)|your candidacy|candidates?\b|interview(?:s|ed|ing)?\b|recruiter|recruitment|recruiting|hiring (?:manager|team|process)|talent (?:acquisition|team)|(?:the|this|our) (?:role|position|vacancy|opening|job)\b|job offer|offer of employment|shortlisted|your proposal|your bid|the project you)/i;
+
+export function hasJobContext(m: Pick<Message, "subject" | "text">): boolean {
+  return JOB_CONTEXT.test(`${m.subject}\n${m.text.slice(0, 6000)}`);
+}
+
+/**
+ * First matching rule wins (offers and rejections often also mention
+ * interviews). Without job context everything is "general".
+ */
 export function classify(m: Pick<Message, "subject" | "text">): { classification: Classification; reason: string | null } {
+  if (!hasJobContext(m)) return { classification: "general", reason: null };
   const text = `${m.subject}\n${m.text.slice(0, 6000)}`;
   for (const [c, rule] of RULES) {
     const hit = text.match(rule);
@@ -66,13 +81,6 @@ export function classify(m: Pick<Message, "subject" | "text">): { classification
   }
   if (/^\s*re:/i.test(m.subject)) return { classification: "follow_up", reason: "a reply to your email" };
   return { classification: "general", reason: null };
-}
-
-/** Is this worth keeping from a connected inbox? (Forwarded mail is always kept.) */
-export function looksJobRelated(m: Pick<Message, "subject" | "text">, matched: boolean): boolean {
-  if (matched) return true;
-  if (classify(m).classification !== "general") return true;
-  return /\b(?:your application|application for|applying (?:for|to)|thank you for applying|recruit(?:er|ment|ing)|candidate|hiring|vacancy|job|position|role|proposal|freelance project)\b/i.test(`${m.subject} ${m.text.slice(0, 2000)}`);
 }
 
 export type MatchTarget = { id: string; kind: "employment" | "freelance"; title: string; organisation_name: string | null; contact_email: string | null; status: string };
@@ -85,47 +93,93 @@ const STOP = new Set(["ltd", "limited", "inc", "llc", "plc", "group", "the", "an
 const tokens = (s: string) =>
   s.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((t) => t.length >= 3 && !STOP.has(t));
 
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const hasWord = (hay: string, phrase: string) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRe(phrase.toLowerCase())}(?:$|[^\\p{L}\\p{N}])`, "u").test(hay);
+
+export type InboxDecision = { keep: boolean; match: MatchResult; jobContext: boolean };
+
 /**
- * Picks the application an email is about. "high" = the sender is the contact
- * saved on the record; "medium" = the company or job title matches clearly.
+ * Picks the application an email is about.
+ * - "high": the sender is the contact saved on the record.
+ * - "medium": the email is about a job process AND names that record's
+ *   company (or comes from its domain) or its job title.
+ * Two equally good matches means we don't guess.
  */
 export function matchApplication(m: Message, targets: MatchTarget[]): MatchResult {
+  return decideEmail(m, targets).match;
+}
+
+/**
+ * Whether to keep an email from a connected inbox, cross-referenced with the
+ * user's tracked applications. Only emails tied to something they track are
+ * kept: from the saved contact, or about a job process and naming a tracked
+ * company or job title. Everything else is dropped unread.
+ */
+export function decideEmail(m: Message, targets: MatchTarget[]): InboxDecision {
   const from = m.fromEmail.toLowerCase();
   const domain = from.split("@")[1] ?? "";
-  const hay = `${m.fromName ?? ""} ${m.subject} ${m.text.slice(0, 4000)}`.toLowerCase();
+  const hay = `${m.fromName ?? ""} ${m.subject} ${m.text.slice(0, 6000)}`.toLowerCase();
+  const jobContext = hasJobContext(m);
 
   const exact = targets.filter((t) => t.contact_email && t.contact_email.toLowerCase() === from);
-  if (exact.length === 1) return { id: exact[0]!.id, confidence: "high", reason: `Sent by ${from}, the contact saved on this record` };
+  if (exact.length === 1) return { keep: true, jobContext, match: { id: exact[0]!.id, confidence: "high", reason: `Sent by ${from}, the contact saved on this record` } };
+  if (!jobContext) return { keep: false, jobContext, match: null };
 
+  const domainRoot = domain.split(".").slice(0, -1).join(" ");
+  const companyDomain = Boolean(domain) && !FREE_DOMAINS.has(domain) && !ATS_DOMAINS.test(domain);
   let best: { t: MatchTarget; score: number; reason: string } | null = null;
   let tie = false;
   for (const t of targets) {
     let score = 0;
     const reasons: string[] = [];
-    const orgTokens = t.organisation_name ? tokens(t.organisation_name) : [];
-    const domainRoot = domain.split(".").slice(0, -1).join(" ");
-    if (orgTokens.length && domain && !FREE_DOMAINS.has(domain) && !ATS_DOMAINS.test(domain) && orgTokens.some((tok) => domainRoot.includes(tok))) {
+    const org = t.organisation_name?.trim() ?? "";
+    const orgTokens = org ? tokens(org) : [];
+    if (orgTokens.length && companyDomain && orgTokens.some((tok) => domainRoot.split(/\s+/).includes(tok))) {
       score += 3;
-      reasons.push(`sender's domain (${domain}) matches ${t.organisation_name}`);
-    }
-    if (t.organisation_name && t.organisation_name.length >= 3 && hay.includes(t.organisation_name.toLowerCase())) {
+      reasons.push(`it's from ${org}'s email domain (${domain})`);
+    } else if (org.length >= 3 && hasWord(hay, org)) {
+      score += 3;
+      reasons.push(`it mentions ${org}`);
+    } else if (t.contact_email && companyDomain && t.contact_email.split("@")[1]?.toLowerCase() === domain) {
       score += 2;
-      reasons.push(`mentions ${t.organisation_name}`);
+      reasons.push("it's from the same company as your saved contact");
     }
-    if (t.contact_email && t.contact_email.split("@")[1]?.toLowerCase() === domain && !FREE_DOMAINS.has(domain)) {
+    const title = t.title.trim();
+    if (title.length >= 3 && hasWord(hay, title)) {
       score += 2;
-      reasons.push(`same company domain as your contact`);
-    }
-    const titleTokens = tokens(t.title);
-    if (titleTokens.length && titleTokens.filter((tok) => hay.includes(tok)).length >= Math.min(2, titleTokens.length)) {
-      score += 1;
-      reasons.push(`mentions "${t.title}"`);
+      reasons.push(`it mentions "${title}"`);
+    } else {
+      const tt = tokens(title);
+      if (tt.length >= 2 && tt.filter((tok) => hasWord(hay, tok)).length >= Math.max(2, Math.ceil(tt.length * 0.6))) {
+        score += 1;
+        reasons.push(`it mentions most of "${title}"`);
+      }
     }
     if (score > (best?.score ?? 0)) {
-      best = { t, score, reason: reasons.join(", ") };
+      best = { t, score, reason: reasons.join(" and ") };
       tie = false;
-    } else if (best && score > 0 && score === best.score) tie = true; // two equally good matches: don't guess
+    } else if (best && score > 0 && score === best.score) tie = true;
   }
-  if (!best || tie || best.score < 3) return null;
-  return { id: best.t.id, confidence: "medium", reason: best.reason.charAt(0).toUpperCase() + best.reason.slice(1) };
+  // A job email that names something you track is kept; it's only linked
+  // as a suggestion when one record clearly fits.
+  const referenced = Boolean(best && best.score >= 2);
+  const match: MatchResult = referenced && !tie ? { id: best!.t.id, confidence: "medium", reason: best!.reason.charAt(0).toUpperCase() + best!.reason.slice(1) } : null;
+  return { keep: referenced, jobContext, match };
+}
+
+/**
+ * Gmail search terms built from what the user tracks, so Gmail only returns
+ * emails that could be about their applications.
+ */
+export function gmailQueryTerms(targets: MatchTarget[], max = 30): string | null {
+  const terms = new Set<string>();
+  for (const t of targets) {
+    if (t.contact_email) terms.add(`from:${t.contact_email.toLowerCase()}`);
+    const org = t.organisation_name?.trim();
+    if (org && org.length >= 3) terms.add(`"${org.replace(/"/g, "").slice(0, 60)}"`);
+    if (t.title.trim().length >= 3) terms.add(`"${t.title.replace(/"/g, "").trim().slice(0, 60)}"`);
+    if (terms.size >= max) break;
+  }
+  if (!terms.size) return null;
+  return `(${[...terms].slice(0, max).join(" OR ")})`;
 }

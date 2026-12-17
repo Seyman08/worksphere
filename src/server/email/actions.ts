@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
-import { SUGGESTED_STATUS, type Classification } from "@/lib/email-intel";
+import { classify, decideEmail, SUGGESTED_STATUS, type Classification, type MatchTarget } from "@/lib/email-intel";
 import { isValidStatus, type PipelineKind } from "@/lib/pipeline";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { decryptJson } from "@/server/crypto";
@@ -127,4 +127,57 @@ export async function disconnectIntegration(integrationId: string): Promise<Acti
   await admin.from("audit_logs").insert({ actor_id: userId, action: "email.disconnected", entity_type: "email_integration", entity_id: integrationId, metadata: { provider: row?.provider } });
   revalidatePath("/settings/email");
   return { ok: true, message: "Disconnected." };
+}
+
+/**
+ * Re-checks emails imported from Gmail/Outlook that you haven't linked yet,
+ * using the current rules, and removes the ones that aren't about anything you
+ * track. Emails you linked yourself, and forwarded emails, are never touched.
+ */
+export async function cleanUpImportedEmails(): Promise<ActionResult> {
+  const { supabase, userId } = await session();
+  if (!userId) return fail(EXPIRED);
+  const [{ data: rows }, { data: apps }] = await Promise.all([
+    supabase
+      .from("communication_records")
+      .select("id, subject, body, counterpart_email, counterpart_name, occurred_at")
+      .eq("user_id", userId)
+      .in("origin", ["gmail", "outlook"])
+      .in("review_status", ["suggested", "unmatched", "dismissed"])
+      .limit(2000),
+    supabase.from("applications").select("id, kind, title, organisation_name, contact_email, status").eq("user_id", userId).is("deleted_at", null).limit(500),
+  ]);
+  const targets = (apps ?? []) as MatchTarget[];
+  const remove: string[] = [];
+  let kept = 0;
+  for (const r of rows ?? []) {
+    const msg = { fromEmail: (r.counterpart_email as string | null) ?? "", fromName: r.counterpart_name as string | null, subject: (r.subject as string | null) ?? "", text: (r.body as string | null) ?? "", date: r.occurred_at as string };
+    const d = decideEmail(msg, targets);
+    if (!d.keep) {
+      remove.push(r.id as string);
+      continue;
+    }
+    const c = classify(msg);
+    await supabase
+      .from("communication_records")
+      .update({
+        classification: c.classification,
+        classification_reason: c.reason,
+        suggested_application_id: d.match?.id ?? null,
+        match_reason: d.match?.reason ?? null,
+        review_status: d.match ? "suggested" : "unmatched",
+      })
+      .eq("id", r.id)
+      .eq("user_id", userId)
+      .neq("review_status", "dismissed");
+    kept++;
+  }
+  for (let i = 0; i < remove.length; i += 200) {
+    const batch = remove.slice(i, i + 200);
+    await supabase.from("communication_records").delete().eq("user_id", userId).in("id", batch);
+    await supabase.from("notifications").delete().eq("user_id", userId).in("link_path", batch.map((id) => `/emails?focus=${id}`));
+  }
+  revalidatePath("/emails");
+  revalidatePath("/notifications");
+  return { ok: true, message: remove.length ? `Removed ${remove.length} email${remove.length === 1 ? "" : "s"} that weren't about your applications. ${kept} kept.` : "Nothing to remove." };
 }

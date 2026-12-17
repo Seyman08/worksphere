@@ -4,7 +4,7 @@ import { Check, Copy, RefreshCw, Unplug } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/lib/action-result";
-import { applyEmailStatus, deleteEmail, disconnectIntegration, dismissEmail, linkEmail, rotateForwardingAddress, syncNow } from "@/server/email/actions";
+import { applyEmailStatus, cleanUpImportedEmails, deleteEmail, disconnectIntegration, dismissEmail, linkEmail, rotateForwardingAddress, syncNow } from "@/server/email/actions";
 
 function useRun() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -142,6 +142,25 @@ export function EmailReview({
           Delete
         </Button>
       </div>
+      <Msg msg={msg} />
+    </div>
+  );
+}
+
+export function CleanUpButton() {
+  const { msg, pending, run } = useRun();
+  return (
+    <div className="space-y-1">
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={pending}
+        onClick={() => {
+          if (confirm("Remove imported emails that aren't about anything you track? Emails you've linked yourself and forwarded emails are kept.")) run(cleanUpImportedEmails);
+        }}
+      >
+        Clean up imported emails
+      </Button>
       <Msg msg={msg} />
     </div>
   );

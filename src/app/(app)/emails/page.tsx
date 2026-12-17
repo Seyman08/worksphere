@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Inbox } from "lucide-react";
-import { EmailReview } from "@/components/email/email-controls";
+import { CleanUpButton, EmailReview } from "@/components/email/email-controls";
 import { PageHeader } from "@/components/app/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/auth/session";
@@ -52,11 +52,14 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="Job emails"
-        description="Emails you forward or that arrive in a connected inbox. Check the matches; nothing changes on an application until you say so."
+        description="Emails about the jobs and projects you track: ones you forward, and ones from a connected inbox that mention a tracked company, job title or contact. Nothing changes on an application until you say so."
         actions={
-          <Link href="/settings/email" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-            Email settings
-          </Link>
+          <div className="flex flex-wrap items-start gap-2">
+            <CleanUpButton />
+            <Link href="/settings/email" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              Email settings
+            </Link>
+          </div>
         }
       />
       <nav aria-label="Email lists" className="mb-4 flex gap-4 text-sm">
