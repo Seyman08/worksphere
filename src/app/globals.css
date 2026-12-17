@@ -36,9 +36,47 @@
   --color-danger-900: #5f1a15;
 }
 
+/* Dark mode follows the phone or computer's own setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0f1012;
+    --color-surface: #18191c;
+    --color-muted: #232428;
+    --color-line: #303137;
+    --color-ink: #ececef;
+    --color-ink-soft: #b6b6bd;
+    --color-ink-faint: #8b8b93;
+
+    /* Light tints become dark tints; dark text shades become light. */
+    --color-brand-50: #18223d;
+    --color-brand-100: #1f2d52;
+    --color-brand-200: #2d437a;
+    --color-brand-500: #6f97f6;
+    --color-brand-600: #4a77ea;
+    --color-brand-700: #a9c2ff;
+    --color-brand-900: #dce8ff;
+
+    --color-success-50: #10251a;
+    --color-success-200: #1e5235;
+    --color-success-600: #4cc27f;
+    --color-success-900: #b4ecca;
+
+    --color-warning-50: #2a2010;
+    --color-warning-200: #5a4419;
+    --color-warning-900: #f4d391;
+
+    --color-danger-50: #2b1514;
+    --color-danger-200: #6a2b26;
+    --color-danger-500: #f07d73;
+    --color-danger-600: #f06a5f;
+    --color-danger-700: #f68d84;
+    --color-danger-900: #f8bdb7;
+  }
+}
+
 @layer base {
   html {
-    color-scheme: light;
+    color-scheme: light dark;
   }
   body {
     @apply bg-canvas font-sans text-ink antialiased;
