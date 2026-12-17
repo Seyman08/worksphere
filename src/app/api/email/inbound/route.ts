@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { parseInbound } from "@/lib/inbound-email";
 import { createAdminClient } from "@/lib/supabase/server";
 import { ingestEmail } from "@/server/email/ingest";
+import { pushPending } from "@/server/push/send";
 import { htmlToText } from "@/server/ingestion/normalise";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest) {
       },
       { origin: "forwarded", keepAll: true },
     );
+    if (result === "stored" || result === "gmail_confirmation") await pushPending(admin, owner.user_id as string).catch(() => null);
     return NextResponse.json({ ok: true, result });
   } catch (error) {
     console.error("[email/inbound]", error);

@@ -19,8 +19,11 @@ export type ReminderRow = {
 /** Turns due reminders into notifications for the signed-in user, then counts unread. */
 export async function deliverAndCountUnread(): Promise<number> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("deliver_my_due_reminders");
+  const started = new Date(Date.now() - 1000).toISOString();
+  const { data: delivered, error } = await supabase.rpc("deliver_my_due_reminders");
   if (error) console.error("[reminders] deliver", error.message);
+  // They're looking at the app right now, so these don't need a push later.
+  if (delivered) await supabase.from("notifications").update({ pushed_at: new Date().toISOString() }).is("pushed_at", null).gte("created_at", started);
   const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
   return count ?? 0;
 }

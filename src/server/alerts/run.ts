@@ -2,6 +2,7 @@ import "server-only";
 import { paramsFromQuery, toQueryString, toSearchArgs } from "@/lib/discovery-params";
 import { publicEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
+import { pushPending } from "@/server/push/send";
 import { emailConfigured, sendEmail } from "@/server/reminders/email";
 import { alertEmail, freshForUser, isDue, type AlertListing } from "./logic";
 
@@ -79,5 +80,6 @@ export async function runJobAlerts(now = new Date()) {
       console.error("[alerts]", s.id, error);
     }
   }
-  return { checked: due.length, notified };
+  const push = notified ? await pushPending(admin).catch(() => null) : null;
+  return { checked: due.length, notified, push };
 }

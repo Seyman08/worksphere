@@ -270,6 +270,12 @@ where user_id = (select id from public.users where email = 'you@example.com');
 
 On Discover, set your search and filters and click **Get alerts**. Each alert runs straight after the daily fetch of new listings (or once a day, or on Mondays, as chosen). It notifies you under the bell, and by email if reminder email is set up. Nobody is told twice about the same listing, or about listings they've already saved or tracked, and other people's privately added listings are never included. Manage alerts at `/alerts`. Free allows 3 alerts, Pro 20 and Premium 50 (`job_alerts` in `subscription_plans.limits`). For more frequent checks, call `/api/cron/alerts` with `Authorization: Bearer CRON_SECRET`.
 
+## Phone app and push notifications
+
+Worksphere installs like an app (it's a PWA): on Android, Chrome offers **Install app**; on iPhone, open it in Safari, then **Share → Add to Home Screen**. Settings → Phone app and notifications has the install button and turns push notifications on for that device. Reminders, job alerts and job emails then arrive as notifications, even when the app is closed. On iPhone, push only works from the installed app (iOS 16.4 or later).
+
+Push needs VAPID keys. Generate them once with `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (e.g. `mailto:you@yourdomain.com`), and redeploy. Pushes go out when the scheduled jobs run (reminders, alerts, inbox sync) and when a forwarded email arrives. The service worker (`public/sw.js`) never caches pages or data; it only shows notifications and an offline page.
+
 ## Reminders and notifications
 
 - **Automatic reminders:** a follow-up date on an application, project or saved listing creates a reminder. Each interview creates one a day before. A saved listing with a deadline creates one two days before it closes. These stay in step with the dates you enter, are removed when the record is closed, and reopen if you move the date.
@@ -394,7 +400,7 @@ All need `Authorization: Bearer CRON_SECRET` (Vercel adds it automatically). Ver
 
 - "Best match" sorting ranks the 300 newest results that fit the filters, not the whole database.
 - Employer boards only cover the companies listed in their config; there is no public directory of every company. SmartRecruiters is capped at 100 jobs per company per run because each job needs its own request.
-- Browser (push) notifications aren't built yet; reminders show in the app and, if email is set up, by email.
+- On Vercel's free plan, push notifications for reminders go out when the daily reminder job runs, not at the exact minute.
 - On Vercel's free plan, scheduled jobs run once a day, so reminder emails go out once a day. In-app reminders appear as soon as you open the app.
 - Supabase's built-in email sender is rate-limited and doesn't allow custom templates. Its default confirmation links only work in the browser where the person signed up. Before launch, connect custom SMTP (e.g. Resend) in **Authentication → Emails → SMTP**, then apply the templates in `supabase/templates/`.
 - Gmail connect needs Google's verification before the public can use it (see below). Until then, only test users you add in Google Cloud can connect.

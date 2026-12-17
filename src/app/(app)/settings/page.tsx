@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { InstallApp, PushToggle } from "@/components/pwa/app-controls";
 import { AccountForm, DangerZone, NotificationForm, SessionsCard } from "./settings-forms";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -58,6 +59,18 @@ export default async function SettingsPage() {
                 emailDigest: (prefs?.email_digest as "instant" | "daily" | "weekly" | "off") ?? "instant",
               }}
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Phone app and notifications</CardTitle>
+            <CardDescription>Install Worksphere on your phone or computer like an app, and get reminders, job alerts and job emails as notifications.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <InstallApp />
+            <PushToggle publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null} />
+            <p className="text-xs text-ink-faint">Notifications are turned on per device. Turn them on on each phone or computer you use.</p>
           </CardContent>
         </Card>
 

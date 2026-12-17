@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { InstallBanner } from "@/components/pwa/app-controls";
 import { Bell, Bookmark, BriefcaseBusiness, Compass, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { buttonVariants } from "@/components/ui/button";
@@ -87,6 +88,7 @@ export default async function OverviewPage() {
   return (
     <>
       <PageHeader title={firstName ? `Welcome, ${firstName}` : "Welcome"} description="Here's where things stand." />
+      <InstallBanner />
 
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map(({ label, value, href, icon: Icon }) => (

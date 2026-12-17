@@ -1,6 +1,7 @@
 import "server-only";
 import { publicEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
+import { pushPending } from "@/server/push/send";
 import { buildDigest, emailConfigured, sendEmail, type DigestItem } from "./email";
 
 /** Delivers due reminders for every user, then emails those who want email. */
@@ -8,8 +9,9 @@ export async function runReminders(now = new Date()) {
   const admin = createAdminClient();
   const { data: delivered, error } = await admin.rpc("deliver_due_reminders", { p_user: null });
   if (error) throw new Error(`deliver_due_reminders: ${error.message}`);
+  const push = await pushPending(admin).catch(() => null);
 
-  if (!emailConfigured()) return { delivered: delivered ?? 0, emailed: 0, emailSkipped: "RESEND_API_KEY or EMAIL_FROM not set" };
+  if (!emailConfigured()) return { delivered: delivered ?? 0, push, emailed: 0, emailSkipped: "RESEND_API_KEY or EMAIL_FROM not set" };
 
   const { data: rows, error: loadError } = await admin
     .from("reminders")
@@ -22,7 +24,7 @@ export async function runReminders(now = new Date()) {
 
   const byUser = new Map<string, typeof rows>();
   for (const r of rows ?? []) byUser.set(r.user_id, [...(byUser.get(r.user_id) ?? []), r]);
-  if (!byUser.size) return { delivered: delivered ?? 0, emailed: 0 };
+  if (!byUser.size) return { delivered: delivered ?? 0, push, emailed: 0 };
 
   const ids = [...byUser.keys()];
   const [{ data: users }, { data: prefs }] = await Promise.all([
@@ -55,5 +57,5 @@ export async function runReminders(now = new Date()) {
       emailed++;
     }
   }
-  return { delivered: delivered ?? 0, emailed };
+  return { delivered: delivered ?? 0, push, emailed };
 }

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptJson, encryptJson } from "@/server/crypto";
 import { gmailQueryTerms } from "@/lib/email-intel";
+import { pushPending } from "@/server/push/send";
 import { ingestEmail, loadMatchTargets } from "./ingest";
 import { freshTokens, recentMessages, ReauthRequired, type Provider, type Tokens } from "./providers";
 
@@ -29,6 +30,7 @@ export async function syncIntegration(admin: SupabaseClient, integration: Integr
       else counts.skipped++;
     }
     await admin.from("email_integrations").update({ status: "active", last_synced_at: startedAt, last_error: null }).eq("id", integration.id);
+    if (counts.stored) await pushPending(admin, integration.user_id).catch(() => null);
     return { ok: true as const, ...counts };
   } catch (error) {
     const reauth = error instanceof ReauthRequired;
