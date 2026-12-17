@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <title>Worksphere</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-32.png" alt="" width="24" height="24" />
+      <strong>Worksphere</strong>
+      <span id="who" class="faint"></span>
+    </header>
+
+    <section id="connect" hidden>
+      <h1>Connect to your account</h1>
+      <p class="soft">In Worksphere, go to <strong>Settings → Browser extension</strong>, create a connection code and paste it here.</p>
+      <label>Worksphere address <input id="site" type="url" autocomplete="off" /></label>
+      <label>Connection code <input id="code" type="password" autocomplete="off" placeholder="wsx_…" /></label>
+      <button id="connect-btn" class="primary">Connect</button>
+      <p id="connect-msg" class="msg" role="status"></p>
+    </section>
+
+    <section id="main" hidden>
+      <p id="read-msg" class="soft" role="status">Reading this page…</p>
+      <form id="save-form" hidden>
+        <label>Job title <input id="title" required maxlength="300" /></label>
+        <label>Company or client <input id="organisation_name" maxlength="200" /></label>
+        <div class="row">
+          <label>Location <input id="location_text" maxlength="200" /></label>
+          <label>Type
+            <select id="category">
+              <option value="employment">Job</option>
+              <option value="internship">Internship</option>
+              <option value="graduate_programme">Graduate scheme</option>
+              <option value="contract">Contract</option>
+              <option value="temporary">Temporary</option>
+              <option value="freelance">Freelance</option>
+              <option value="gig">Gig</option>
+              <option value="consulting">Consulting</option>
+            </select>
+          </label>
+        </div>
+        <label>Closing date <input id="deadline" type="date" /></label>
+        <details>
+          <summary>Description</summary>
+          <textarea id="description" rows="6" maxlength="20000"></textarea>
+        </details>
+        <label class="check"><input id="track" type="checkbox" /> Also start tracking it</label>
+        <button type="submit" id="save-btn" class="primary">Save to Worksphere</button>
+        <p id="save-msg" class="msg" role="status"></p>
+      </form>
+      <hr />
+      <button id="fill-btn">Fill this application form</button>
+      <p class="faint small">Fills empty fields with your profile details. Check them, then submit yourself.</p>
+      <p id="fill-msg" class="msg" role="status"></p>
+      <footer>
+        <a id="open-site" href="#" target="_blank" rel="noopener">Open Worksphere</a>
+        <button id="disconnect" class="link">Disconnect</button>
+      </footer>
+    </section>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

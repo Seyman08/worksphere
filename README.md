@@ -276,6 +276,17 @@ Worksphere installs like an app (it's a PWA): on Android, Chrome offers **Instal
 
 Push needs VAPID keys. Generate them once with `npx web-push generate-vapid-keys`, then set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (e.g. `mailto:you@yourdomain.com`), and redeploy. Pushes go out when the scheduled jobs run (reminders, alerts, inbox sync) and when a forwarded email arrives. The service worker (`public/sw.js`) never caches pages or data; it only shows notifications and an offline page.
 
+## Browser extension
+
+The `extension/` folder is a Chrome extension (Manifest V3; also works in Edge and Brave). From any job page it:
+
+- **Saves the job:** it reads the job details the page publishes (schema.org `JobPosting`, which most job boards and company careers sites include), falling back to the page title and description. You check the details, then save. If the job is already in Worksphere it's saved, not duplicated. Tick "Also start tracking it" to create the application or project too.
+- **Fills application forms:** it puts your name, email, phone, city, location, website, current title and company into *empty* fields. It never fills passwords or file uploads, never overwrites what you've typed, and never submits.
+
+Permissions are minimal: `activeTab` and `scripting` (it can only read the page you're on, and only when you click), plus `storage` for its settings. It talks to `/api/ext/me` and `/api/ext/save` with a connection code. Users create codes in **Settings → Browser extension**, and only a SHA-256 hash of each code is stored; they can disconnect any browser there. The API only answers browser-extension origins (CORS).
+
+**Install for testing:** `chrome://extensions` → Developer mode → **Load unpacked** → choose the `extension` folder. Change `DEFAULT_SITE` in `extension/config.js` to your live address (users can also type it on the connect screen). **Publishing:** zip the folder's contents and upload them to the Chrome Web Store developer dashboard (one-off $5 registration). You'll need the privacy policy URL and a short description of the permissions above.
+
 ## Reminders and notifications
 
 - **Automatic reminders:** a follow-up date on an application, project or saved listing creates a reminder. Each interview creates one a day before. A saved listing with a deadline creates one two days before it closes. These stay in step with the dates you enter, are removed when the record is closed, and reopen if you move the date.

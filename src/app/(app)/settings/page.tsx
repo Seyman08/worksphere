@@ -89,6 +89,9 @@ export default async function SettingsPage() {
               <Link href="/settings/email" className={buttonVariants({ variant: "secondary" })}>
                 Email forwarding and inbox
               </Link>
+              <Link href="/settings/extension" className={buttonVariants({ variant: "secondary" })}>
+                Browser extension
+              </Link>
             </div>
           </CardContent>
         </Card>
