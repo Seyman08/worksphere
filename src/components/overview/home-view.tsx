@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Compass, Search } from "lucide-react";
+import { Compass, Search, ArrowRight } from "lucide-react";
 import { SaveButton } from "@/components/discover/save-button";
 import { payFor } from "@/components/discover/opportunity-card";
 import { CountUp } from "@/components/motion/count-up";
@@ -30,7 +30,7 @@ const TINTS = [
 
 function JobInitial({ name, i, className }: { name: string | null; i: number; className?: string }) {
   return (
-    <span aria-hidden className={cn("flex size-12 shrink-0 items-center justify-center rounded-2xl text-lg font-black", TINTS[i % TINTS.length], className)}>
+    <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-2xl text-base font-black sm:size-12 sm:text-lg", TINTS[i % TINTS.length], className)}>
       {(name ?? "?").trim().charAt(0).toUpperCase()}
     </span>
   );
@@ -55,7 +55,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
   ) : null;
   const details = best ? (
     <>
-      <h2 className="line-clamp-3 text-lg font-black leading-tight sm:mt-2 sm:text-2xl">
+      <h2 className="line-clamp-3 text-base font-black leading-snug sm:mt-2 sm:text-2xl">
         <Link href={`/discover/${best.id}`} className="hover:text-brand-700">
           {best.title}
         </Link>
@@ -84,16 +84,17 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
           <div aria-hidden className="absolute -right-10 -top-10 size-36 rounded-full bg-brand-500 sm:-right-12 sm:-top-12 sm:size-56" />
           <div aria-hidden className="absolute -bottom-20 right-16 hidden size-44 rounded-full bg-brand-700 sm:block" />
           <div className="relative">
-            <p className="text-sm font-extrabold text-white/85">
+            <p className="text-xs font-extrabold text-white/85 sm:text-sm">
               {data.greeting}
               {firstName ? `, ${firstName}` : ""}
             </p>
-            <h1 className="mt-0.5 text-[1.6rem] font-black leading-tight sm:mt-1 sm:text-4xl">Let&apos;s land this one.</h1>
-            <form action="/discover" method="get" role="search" className="mt-4 flex h-12 w-full max-w-lg sm:mt-5 sm:h-14 items-center gap-2 rounded-full bg-white pl-5 pr-1.5 text-[#12193a]">
-              <Search className="size-5 shrink-0 text-[#56608a]" aria-hidden />
-              <input name="q" type="search" aria-label="Search jobs" placeholder="What job are you after?" className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#12193a] outline-none placeholder:text-[#6b759c]" />
-              <button type="submit" className="h-9 shrink-0 rounded-full bg-[#12193a] px-4 sm:h-11 sm:px-5 text-sm font-black text-white transition-transform active:scale-95">
-                Search
+            <h1 className="mt-0.5 text-xl font-black leading-tight sm:mt-1 sm:text-4xl">Let&apos;s land this one.</h1>
+            <form action="/discover" method="get" role="search" className="mt-3 flex h-11 w-full max-w-lg items-center gap-2 rounded-full bg-white pl-3.5 pr-1 text-[#12193a] sm:mt-5 sm:h-14 sm:pl-5 sm:pr-1.5">
+              <Search className="size-4 shrink-0 text-[#56608a] sm:size-5" aria-hidden />
+              <input name="q" type="search" aria-label="Search jobs" placeholder="What job are you after?" className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#12193a] outline-none placeholder:text-[0.8125rem] placeholder:font-semibold placeholder:text-[#6b759c] sm:placeholder:text-base" />
+              <button type="submit" aria-label="Search" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#12193a] text-sm font-black text-white transition-transform active:scale-95 sm:h-11 sm:w-auto sm:px-5">
+                <ArrowRight className="size-4 sm:hidden" aria-hidden />
+                <span className="hidden sm:inline">Search</span>
               </button>
             </form>
             <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:mt-4 sm:flex-wrap sm:overflow-visible sm:px-0">
@@ -105,7 +106,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
                 ["Posted this week", "/discover?posted=7"],
                 ] as const
               ).map(([label, href]) => (
-                <Link key={label} href={href} className="shrink-0 whitespace-nowrap rounded-full bg-white/20 px-3.5 py-2 text-sm font-extrabold transition-colors hover:bg-white/30">
+                <Link key={label} href={href} className="shrink-0 whitespace-nowrap rounded-full bg-white/20 px-3 py-1.5 text-xs font-extrabold transition-colors hover:bg-white/30 sm:px-3.5 sm:py-2 sm:text-sm">
                   {label}
                 </Link>
               ))}
@@ -157,7 +158,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
               <p id="best-match" className="inline-flex w-fit items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">
                 ★ Best match today
               </p>
-              <h2 className="text-xl font-black">Tell us what you&apos;re after</h2>
+              <h2 className="text-base font-black sm:text-xl">Tell us what you&apos;re after</h2>
               <p className="text-sm text-ink-soft">Add your skills and the roles you want, and your best match will show up here each day.</p>
               <div className="flex flex-wrap gap-2">
                 <Link href="/profile" className={buttonVariants()}>Update my profile</Link>
@@ -175,9 +176,9 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
             <Link
               key={s.label}
               href={s.href}
-              className={cn("flex items-center gap-3 rounded-3xl px-5 py-4 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] transition-transform duration-200 hover:-translate-y-0.5", s.tone)}
+              className={cn("flex items-center gap-3 rounded-3xl px-4 py-3 sm:px-5 sm:py-4 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] transition-transform duration-200 hover:-translate-y-0.5", s.tone)}
             >
-              <span className={cn("text-2xl font-black tabular-nums sm:text-3xl", s.num)}>
+              <span className={cn("text-xl font-black tabular-nums sm:text-3xl", s.num)}>
                 <CountUp value={s.value} />
               </span>
               <span className={cn("text-sm font-extrabold leading-tight", s.text)}>{s.label}</span>
@@ -188,7 +189,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
         {/* More matches */}
         <section aria-labelledby="more-matches" className="lg:col-span-8">
           <div className="mb-3 flex items-baseline justify-between px-1">
-            <h2 id="more-matches" className="text-lg font-black sm:text-xl">More matches for you</h2>
+            <h2 id="more-matches" className="text-base font-black sm:text-xl">More matches for you</h2>
             <Link href="/discover" className="text-sm font-black text-brand-700 hover:underline">
               See all
             </Link>
@@ -226,7 +227,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
         {/* Up next */}
         <section aria-labelledby="up-next" className="rounded-[2rem] bg-night p-5 text-white lg:col-span-4">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="up-next" className="text-lg font-black">Up next</h2>
+            <h2 id="up-next" className="text-base font-black sm:text-lg">Up next</h2>
             <Link href="/reminders" className="text-sm font-extrabold text-night-soft hover:text-white">
               All
             </Link>

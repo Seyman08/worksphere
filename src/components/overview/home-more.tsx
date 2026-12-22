@@ -32,7 +32,7 @@ function Initial({ name, i }: { name: string | null; i: number }) {
 function SectionHead({ id, title, href, link = "See all" }: { id: string; title: string; href: string; link?: string }) {
   return (
     <div className="mb-3 flex items-baseline justify-between px-1">
-      <h2 id={id} className="text-lg font-black sm:text-xl">{title}</h2>
+      <h2 id={id} className="text-base font-black sm:text-xl">{title}</h2>
       <Link href={href} className="text-sm font-black text-brand-700 hover:underline">
         {link}
       </Link>
@@ -74,7 +74,7 @@ export function WeekAndToolsView({ done, day }: { done: number; day: number }) {
           style={{ background: `conic-gradient(var(--color-success-600) 0 ${pct}%, var(--color-muted) ${pct}% 100%)` }}
         >
           <div className="flex size-[4.6rem] flex-col items-center justify-center rounded-full bg-surface leading-none">
-            <span className="text-2xl font-black tabular-nums">
+            <span className="text-xl font-black tabular-nums sm:text-2xl">
               <CountUp value={done} />
               <span className="text-sm text-ink-faint">/{WEEKLY_GOAL}</span>
             </span>
@@ -217,7 +217,7 @@ export function HomeMoreView({ fresh, gigs, soon }: { fresh: ScoredRow[]; gigs: 
 
       <section aria-labelledby="closing" className="rounded-[2rem] bg-surface p-5 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] lg:col-span-4">
         <div className="mb-3 flex items-baseline justify-between">
-          <h2 id="closing" className="text-lg font-black">Saved, closing soon</h2>
+          <h2 id="closing" className="text-base font-black sm:text-lg">Saved, closing soon</h2>
           <Link href="/saved" className="text-sm font-black text-brand-700 hover:underline">
             Saved
           </Link>
