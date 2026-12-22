@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { cleanDescription } from "@/lib/text";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { getEntitlements, withinLimit } from "@/lib/entitlements";
 import { KIND_META, closedStatuses, isValidStatus, statusDef, type Interview, type PipelineKind } from "@/lib/pipeline";
@@ -355,7 +356,7 @@ export async function startFromOpportunity(kindInput: PipelineKind, opportunityI
       : {
           ...base,
           status: "evaluating",
-          description: (opp.description ?? "").slice(0, 20000),
+          description: (cleanDescription(opp.description) ?? "").slice(0, 20000),
           original_budget: f?.budget_max ? String(f.budget_max) : f?.budget_min ? String(f.budget_min) : "",
           proposed_budget: "",
           budget_currency: (f?.currency as string) ?? "",

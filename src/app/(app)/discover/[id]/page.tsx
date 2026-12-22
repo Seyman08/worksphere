@@ -17,6 +17,7 @@ import { scoreMatch, type FactorStatus } from "@/lib/matching";
 import { statusDef } from "@/lib/pipeline";
 import { assessListing } from "@/lib/risk";
 import { createClient } from "@/lib/supabase/server";
+import { cleanDescription } from "@/lib/text";
 import { loadMatchProfile } from "@/server/discovery";
 import { DeleteSubmitted } from "./delete-submitted";
 import { ReportForm } from "./report-form";
@@ -225,7 +226,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
             <CardContent>
               {opp.description ? (
                 // Stored as plain text (converted from the source's HTML), so it is safe to render.
-                <div className="whitespace-pre-line text-sm leading-relaxed text-ink">{opp.description}</div>
+                <div className="whitespace-pre-line break-words text-sm leading-relaxed text-ink">{cleanDescription(opp.description)}</div>
               ) : (
                 <p className="text-sm text-ink-soft">The source didn&apos;t include a description. See the original listing for details.</p>
               )}

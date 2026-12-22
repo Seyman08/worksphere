@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
+import { cleanDescription } from "@/lib/text";
 import { scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
@@ -71,6 +72,8 @@ function normaliseRow(r: Record<string, unknown>): SearchRow {
     hourly_max: num(r.hourly_max),
     total_count: Number(r.total_count ?? 0),
     skills: Array.isArray(r.skills) ? (r.skills as string[]) : [],
+    // Older imports kept some HTML; never show it as code on a card.
+    excerpt: (cleanDescription(String(r.excerpt ?? "")) ?? "").replace(/<[^>]*$/, "").trim(),
   };
 }
 
