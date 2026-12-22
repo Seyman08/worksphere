@@ -137,6 +137,9 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
                 </p>
                 {result.matchCapped ? <p className="text-xs text-ink-faint">Ranking the 300 newest results by match.</p> : null}
               </div>
+              {result.degraded ? (
+                <Alert tone="info">Search is busy right now, so here are the newest listings. Filters and match scores will be back shortly.</Alert>
+              ) : null}
               {result.profileIsEmpty ? (
                 <Alert tone="info">
                   Add skills and target roles to{" "}

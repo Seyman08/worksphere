@@ -13,3 +13,10 @@ describe("freelance marketplace links", () => {
     expect(upwork.href).toBe("https://www.upwork.com/nx/search/jobs/?q=brand%20strategist%20%26%20%3Cb%3E");
   });
 });
+
+describe("backup search keyword", () => {
+  it("treats % and _ as plain characters", async () => {
+    const { likePattern } = await import("@/lib/discovery-params");
+    expect(likePattern(" 100%_off ")).toBe("%100\\%\\_off%");
+  });
+});

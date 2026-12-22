@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { MATCH_POOL, PAGE_SIZE, effectiveSort, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
+import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
@@ -76,14 +76,22 @@ function normaliseRow(r: Record<string, unknown>): SearchRow {
 
 export async function searchOpportunities(userId: string, params: DiscoverParams) {
   const supabase = await createClient();
-  const [{ data, error }, profile] = await Promise.all([
-    supabase.rpc("search_opportunities", toSearchArgs(params)),
-    loadMatchProfile(userId),
-  ]);
-  if (error) throw new Error(`Search failed: ${error.message}`);
+  const runSearch = () => supabase.rpc("search_opportunities", toSearchArgs(params));
+  const [first, profile] = await Promise.all([runSearch(), loadMatchProfile(userId)]);
+  let { data, error } = first;
+  // One retry covers a cold database or a brief network blip.
+  if (error) ({ data, error } = await runSearch());
 
-  const rows = ((data ?? []) as Record<string, unknown>[]).map(normaliseRow);
-  const total = rows[0]?.total_count ?? 0;
+  let degraded = false;
+  let rows: SearchRow[];
+  if (error) {
+    console.error("[discover] search failed, showing newest listings instead:", error.message);
+    rows = await newestListings(params.q);
+    degraded = true;
+  } else {
+    rows = ((data ?? []) as Record<string, unknown>[]).map(normaliseRow);
+  }
+  const total = degraded ? rows.length : (rows[0]?.total_count ?? 0);
   let scored = rows.map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }));
 
   const byMatch = effectiveSort(params) === "match";
@@ -110,5 +118,37 @@ export async function searchOpportunities(userId: string, params: DiscoverParams
     pageCount: Math.max(1, Math.ceil((byMatch ? Math.min(total, MATCH_POOL) : total) / PAGE_SIZE)),
     matchCapped: byMatch && total > MATCH_POOL,
     profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0,
+    /** True when full search failed and these are just the newest listings. */
+    degraded,
   };
+}
+
+/**
+ * Backup when full search fails: a plain, light query for the newest public
+ * listings (optionally with the keyword in the title), so Discover never shows
+ * an error page. No filters, scores or counts.
+ */
+async function newestListings(q: string): Promise<SearchRow[]> {
+  try {
+    const supabase = await createClient();
+    let query = supabase
+      .from("opportunities")
+      .select("id, title, category, organisation_name, country, city, location_text, arrangement, original_url, apply_url, published_at, discovered_at, deadline_at, status, is_user_submitted")
+      .eq("status", "active")
+      .eq("is_user_submitted", false)
+      .order("discovered_at", { ascending: false })
+      .limit(PAGE_SIZE);
+    if (q.trim()) query = query.ilike("title", likePattern(q));
+    const { data, error } = await query;
+    if (error) {
+      console.error("[discover] backup listing failed:", error.message);
+      return [];
+    }
+    return (data ?? []).map((r) =>
+      normaliseRow({ ...r, source_key: null, source_name: null, excerpt: "", skills: [], total_count: (data ?? []).length }),
+    );
+  } catch (e) {
+    console.error("[discover] backup listing failed:", e);
+    return [];
+  }
 }

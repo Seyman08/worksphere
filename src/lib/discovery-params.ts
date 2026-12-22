@@ -150,3 +150,8 @@ export function describeSearch(p: DiscoverParams): string {
   if (p.sponsorship) bits.push("visa sponsorship");
   return bits.join(" · ") || "All listings";
 }
+
+/** Makes a keyword safe to use inside a LIKE pattern. */
+export function likePattern(q: string) {
+  return `%${q.trim().slice(0, 100).replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+}
