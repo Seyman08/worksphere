@@ -2,6 +2,10 @@
 
 export type PipelineKind = "employment" | "freelance";
 
+export const FREELANCE_CATEGORIES = ["freelance", "gig", "consulting"];
+/** Which tracker a listing goes in. Plain function, usable on the server and in the browser. */
+export const kindForCategory = (category: string): PipelineKind => (FREELANCE_CATEGORIES.includes(category) ? "freelance" : "employment");
+
 type StatusDef = { value: string; label: string; tone: "neutral" | "active" | "progress" | "success" | "danger" | "muted"; closed?: boolean };
 
 export const STATUSES: Record<PipelineKind, StatusDef[]> = {

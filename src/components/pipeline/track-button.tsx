@@ -48,5 +48,3 @@ export function TrackButton({
   );
 }
 
-export const FREELANCE_CATEGORIES = ["freelance", "gig", "consulting"];
-export const kindForCategory = (category: string): PipelineKind => (FREELANCE_CATEGORIES.includes(category) ? "freelance" : "employment");

@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowLeft, Building2, CircleCheck, CircleDashed, CircleM
 import { EmployerPanel, ListingChecks, type EmployerFacts } from "@/components/discover/listing-checks";
 import { MatchBadge } from "@/components/discover/match-badge";
 import { SaveButton } from "@/components/discover/save-button";
-import { TrackButton, kindForCategory } from "@/components/pipeline/track-button";
+import { TrackButton } from "@/components/pipeline/track-button";
+import { kindForCategory } from "@/lib/pipeline";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/form-controls";

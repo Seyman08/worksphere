@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Sparkles } from "lucide-react";
-import { DraftReview, KIND_LABELS, type Generation } from "@/components/ai/draft-review";
+import { DraftReview, type Generation } from "@/components/ai/draft-review";
+import { KIND_LABELS } from "@/lib/ai-labels";
 import { PageHeader } from "@/components/app/page-header";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { getEntitlements } from "@/lib/entitlements";

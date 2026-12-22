@@ -5,13 +5,14 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form-controls";
 import type { ActionResult } from "@/lib/action-result";
+import { KIND_LABELS, type GenerationKind } from "@/lib/ai-labels";
 import { cn } from "@/lib/utils";
 import { addSkillsToProfile, approveGeneration, discardGeneration, exportCvToDocuments } from "@/server/ai/actions";
 import type { TailoredCv } from "@/server/ai/generators";
 
 export type Generation = {
   id: string;
-  kind: "cv_analysis" | "cv_tailoring" | "cover_letter" | "proposal" | "interview_prep";
+  kind: GenerationKind;
   status: "draft" | "approved" | "discarded" | "failed" | "pending";
   output: string | null;
   output_structured: Record<string, unknown> | null;
@@ -20,13 +21,6 @@ export type Generation = {
   model: string;
 };
 
-export const KIND_LABELS: Record<Generation["kind"], string> = {
-  cv_analysis: "CV analysis",
-  cv_tailoring: "Tailored CV",
-  cover_letter: "Cover letter",
-  proposal: "Proposal",
-  interview_prep: "Interview preparation",
-};
 
 const textareaClass = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm leading-relaxed";
 
