@@ -220,3 +220,51 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Intro screen (see components/pwa/splash.tsx). Hidden unless the opening
+   script has switched it on, so it can never get stuck covering the app. */
+#ws-splash {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  place-items: center;
+  background: radial-gradient(120% 80% at 50% 30%, #4a7cf0 0%, #2f5fd6 55%, #244bb0 100%);
+  color: #fff;
+  transition: opacity 400ms ease;
+  padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+}
+html[data-splash="on"] #ws-splash,
+html[data-splash="out"] #ws-splash { display: grid; }
+html[data-splash="out"] #ws-splash { opacity: 0; pointer-events: none; }
+.ws-splash-inner { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ws-splash-logo {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 30px;
+  background: #fff;
+  color: #2f5fd6;
+  font: 900 52px/1 "Nunito Variable", system-ui, sans-serif;
+  box-shadow: 0 18px 40px rgba(14, 30, 90, 0.35);
+  animation: ws-splash-pop 700ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.ws-splash-name { margin-top: 20px; font: 900 30px/1.1 "Nunito Variable", system-ui, sans-serif; letter-spacing: -0.01em; }
+.ws-splash-tag { margin-top: 6px; font: 700 15px/1.4 "Nunito Variable", system-ui, sans-serif; color: #dce8ff; }
+.ws-splash-dots { display: flex; gap: 8px; margin-top: 28px; }
+.ws-splash-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #fff;
+  opacity: 0.85;
+  animation: ws-splash-dot 1s ease-in-out infinite;
+}
+.ws-splash-dots span:nth-child(2) { animation-delay: 150ms; }
+.ws-splash-dots span:nth-child(3) { animation-delay: 300ms; }
+@keyframes ws-splash-pop { from { transform: scale(0.6) rotate(-8deg); } to { transform: none; } }
+@keyframes ws-splash-dot { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ws-splash-logo, .ws-splash-dots span { animation: none; }
+}

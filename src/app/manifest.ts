@@ -10,7 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
-    background_color: "#ffffff",
+    // The phone's own launch screen: brand blue with the app icon.
+    background_color: "#2f5fd6",
     theme_color: "#2f5fd6",
     categories: ["business", "productivity"],
     icons: [

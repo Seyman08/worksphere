@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { Splash } from "@/components/pwa/splash";
 import "@fontsource-variable/nunito";
 import "./globals.css";
 
@@ -25,8 +26,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en-GB">
+    // The intro screen sets a flag on <html> before the app starts.
+    <html lang="en-GB" suppressHydrationWarning>
       <body>
+        <Splash />
         <Providers>{children}</Providers>
         <RegisterServiceWorker />
       </body>
