@@ -21,6 +21,8 @@ export type SourceResult = {
 
 const BATCH_SIZE = 100;
 const SMALL_BATCH = 20;
+/** A run that didn't fully succeed may go again after this long. */
+const RETRY_AFTER_MS = 10 * 60_000;
 
 export function createServiceClient(): SupabaseClient {
   const url = normaliseSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -54,6 +56,11 @@ export async function runIngestion(options: {
     .neq("kind", "user_submitted");
   if (error) throw new Error(`Could not load sources: ${error.message}`);
 
+  // The latest run of each source: one that didn't fully succeed can try again sooner.
+  const { data: recentLogs } = await db.from("source_sync_logs").select("source_id, status").order("started_at", { ascending: false }).limit(300);
+  const lastStatus = new Map<string, string>();
+  for (const l of (recentLogs ?? []) as { source_id: string; status: string }[]) if (!lastStatus.has(l.source_id)) lastStatus.set(l.source_id, l.status);
+
   const results: SourceResult[] = [];
   for (const source of (sources ?? []) as SourceRow[]) {
     if (options.only?.length && !options.only.includes(source.key)) continue;
@@ -73,7 +80,9 @@ export async function runIngestion(options: {
       results.push({ ...base, status: "skipped", message: `Status is ${source.status}; not syncing.` });
       continue;
     }
-    const due = !source.last_synced_at || Date.now() - Date.parse(source.last_synced_at) >= source.poll_interval_minutes * 60_000;
+    const since = source.last_synced_at ? Date.now() - Date.parse(source.last_synced_at) : Infinity;
+    const unfinished = ["partial", "failed", "running"].includes(lastStatus.get(source.id) ?? "");
+    const due = since >= source.poll_interval_minutes * 60_000 || (unfinished && since >= RETRY_AFTER_MS);
     if (!due && !options.force) {
       results.push({ ...base, status: "skipped", message: "Not due yet." });
       continue;
