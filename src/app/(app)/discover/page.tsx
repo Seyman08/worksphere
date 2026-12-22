@@ -4,6 +4,7 @@ import { Compass, Info, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { SaveSearchButton } from "@/components/alerts/alert-controls";
 import { DiscoverFilters } from "@/components/discover/filters";
+import { FreelanceMarketplaces } from "@/components/discover/marketplaces";
 import { OpportunityCard } from "@/components/discover/opportunity-card";
 import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -171,6 +172,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
               ) : null}
             </>
           )}
+          <FreelanceMarketplaces keyword={params.q} />
         </section>
       </div>
     </>
