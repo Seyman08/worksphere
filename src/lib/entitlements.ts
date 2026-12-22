@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { billingConfigured } from "./billing";
 import type { Features, Limits } from "./limits";
 
 export { withinLimit, type Features, type Limits } from "./limits";
@@ -14,6 +15,27 @@ const ACTIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
  * here on the server, never by hiding buttons in the UI.
  */
 export async function getEntitlements(supabase: SupabaseClient, userId: string): Promise<Entitlements> {
+  const base = await planEntitlements(supabase, userId);
+  // Extra AI uses earned by inviting friends (10 each, up to 200).
+  const { data } = await supabase.rpc("my_referral_stats");
+  const bonus = Number((Array.isArray(data) ? data[0] : data)?.bonus_ai ?? 0);
+  if (bonus > 0) base.limits = { ...base.limits, ai_generations_monthly: (base.limits.ai_generations_monthly ?? 0) + bonus };
+  return base;
+}
+
+async function planEntitlements(supabase: SupabaseClient, userId: string): Promise<Entitlements> {
+  // Free launch: while payments are switched off nobody can buy a plan, so
+  // everyone gets every feature of the top plan. AI stays at the free
+  // allowance, because each AI use costs real money.
+  if (!billingConfigured()) {
+    const { data: plans } = await supabase.from("subscription_plans").select("code, limits, features").in("code", ["free", "premium"]);
+    const free = plans?.find((x) => x.code === "free");
+    const top = plans?.find((x) => x.code === "premium") ?? free;
+    const limits = { ...((top?.limits as Limits) ?? {}) };
+    const freeAi = (free?.limits as Limits | undefined)?.ai_generations_monthly;
+    if (typeof freeAi === "number") limits.ai_generations_monthly = freeAi;
+    return { planCode: "free", limits, features: (top?.features as Features) ?? {} };
+  }
   const { data: sub } = await supabase
     .from("subscriptions")
     .select("status, subscription_plans(code, limits, features)")

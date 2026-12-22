@@ -141,7 +141,12 @@ export function PhoneNav({ unread, name, email, planCode, isAdmin }: { unread: n
                   <div className="min-w-0">
                     <p className="truncate text-lg font-black">{name}</p>
                     <p className="truncate text-sm text-ink-soft">
-                      {email} · <span className="capitalize">{planCode}</span> plan
+                      {email}
+                      {planCode !== "free" ? (
+                        <>
+                          {" "}· <span className="capitalize">{planCode}</span> plan
+                        </>
+                      ) : null}
                     </p>
                   </div>
                   <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted">

@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
-import { POST_CATEGORIES, postPrice } from "@/lib/hiring";
+import { POST_CATEGORIES, paymentsConfigured, postPrice } from "@/lib/hiring";
 import { createClient } from "@/lib/supabase/server";
 import { visitorCurrency } from "@/server/location";
 
@@ -28,7 +28,11 @@ export default async function HiringPage() {
     <>
       <PageHeader
         title="Hiring"
-        description={`Post a job or freelance project. People apply right here in Worksphere. Every post is checked by our team, then costs ${price.label} for ${price.days} days.`}
+        description={
+          paymentsConfigured()
+            ? `Post a job or freelance project. People apply right here in Worksphere. Every post is checked by our team, then costs ${price.label} for ${price.days} days.`
+            : `Post a job or freelance project. People apply right here in Worksphere. Every post is checked by our team, then goes live for ${price.days} days. Posting is free for now.`
+        }
         actions={
           <Link href="/hiring/new" className={buttonVariants({ size: "sm" })}>
             <Plus aria-hidden /> New post

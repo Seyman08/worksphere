@@ -84,8 +84,14 @@ export default async function PostPage({ params, searchParams }: { params: Promi
               <p className="text-sm">Our team is checking your post. We&apos;ll tell you as soon as it&apos;s approved (usually within a day).</p>
             ) : post.status === "approved" ? (
               <>
-                <p className="text-sm">Approved. Pay {price.label} to publish it on Discover for {price.days} days.</p>
-                <PayToPublish postId={post.id} price={price.label} enabled={paymentsConfigured()} />
+                {paymentsConfigured() ? (
+                  <>
+                    <p className="text-sm">Approved. Pay {price.label} to publish it on Discover for {price.days} days.</p>
+                    <PayToPublish postId={post.id} price={price.label} enabled />
+                  </>
+                ) : (
+                  <p className="text-sm">Approved. Our team is publishing it now. Posting is free for now.</p>
+                )}
               </>
             ) : post.status === "live" ? (
               <>

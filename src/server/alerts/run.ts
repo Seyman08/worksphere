@@ -4,6 +4,7 @@ import { publicEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/server";
 import { pushPending } from "@/server/push/send";
 import { emailConfigured, sendEmail } from "@/server/reminders/email";
+import { notifyTelegram } from "@/server/telegram/send";
 import { alertEmail, freshForUser, isDue, type AlertListing } from "./logic";
 
 type SavedSearch = { id: string; user_id: string; name: string; query: string; frequency: "instant" | "daily" | "weekly"; email_enabled: boolean; last_checked_at: string | null; created_at: string };
@@ -62,6 +63,12 @@ export async function runJobAlerts(now = new Date()) {
           title: `${fresh.length} new listing${fresh.length === 1 ? "" : "s"} for “${s.name}”`,
           body: fresh.slice(0, 3).map((r) => [r.title, r.organisation_name].filter(Boolean).join(" at ")).join("\n"),
           link_path: link,
+        });
+        await notifyTelegram(admin, s.user_id, {
+          title: `${fresh.length} new job${fresh.length === 1 ? "" : "s"} for “${s.name}”`,
+          lines: fresh.slice(0, 5).map((r) => `• ${[r.title, r.organisation_name].filter(Boolean).join(" at ")}`),
+          link,
+          linkText: "See them in Worksphere",
         });
         if (canEmail && s.email_enabled) {
           const [{ data: user }, { data: pref }] = await Promise.all([

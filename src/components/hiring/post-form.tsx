@@ -3,6 +3,8 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DraftNote } from "@/components/ui/draft-note";
+import { useDraft } from "@/lib/hooks/use-draft";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form-controls";
 import { POST_CATEGORIES, FREELANCE_LIKE, type PostFormValues } from "@/lib/hiring";
@@ -24,11 +26,21 @@ export function PostForm({ postId, initial, countries, currencies }: { postId: s
   const err = (k: string) => errors[k]?.[0];
   const freelance = FREELANCE_LIKE.includes(v.category);
 
+  // Saved as you type, so a half-written post is waiting when you come back.
+  const draft = useDraft<PostFormValues>({
+    key: `post:${postId ?? "new"}`,
+    title: postId ? `Editing your job post: ${v.title || "untitled"}` : `New job post${v.title ? `: ${v.title}` : ""}`,
+    value: v,
+    isEmpty: (d) => JSON.stringify(d) === JSON.stringify(initial),
+    restore: (d) => setV({ ...initial, ...d }),
+  });
+
   const save = () =>
     run(
       async () => {
         const r = await savePost(postId, v);
         setErrors(r.ok ? {} : (r.fieldErrors ?? {}));
+        if (r.ok) draft.discard();
         return r;
       },
       (r) => {
@@ -46,6 +58,7 @@ export function PostForm({ postId, initial, countries, currencies }: { postId: s
         save();
       }}
     >
+      <DraftNote restoredAt={draft.restoredAt} savedAt={draft.savedAt} onStartOver={() => { draft.discard(); setV(initial); }} />
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Field id="p-title" label="Title" error={err("title")}>

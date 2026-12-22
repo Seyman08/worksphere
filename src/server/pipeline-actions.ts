@@ -80,7 +80,7 @@ async function logEvent(supabase: Db, userId: string, applicationId: string, eve
 export async function createRecord(
   kindInput: PipelineKind,
   input: unknown,
-  links: { opportunityId?: string | null; savedId?: string | null } = {},
+  links: { opportunityId?: string | null; savedId?: string | null; ai?: AiStart | null } = {},
 ): Promise<ActionResult> {
   const kind = kindSchema.safeParse(kindInput);
   if (!kind.success) return fail("Unknown pipeline.");
@@ -116,7 +116,7 @@ export async function createRecord(
 
   await supabase.from("user_activity").insert({ user_id: userId, action: `${kind.data}.created`, entity_type: "application", entity_id: data.id });
   refresh(kind.data);
-  redirect(`${KIND_META[kind.data].base}/${data.id}?created=1`);
+  redirect(`${KIND_META[kind.data].base}/${data.id}?created=1${links.ai ? `&ai=${links.ai}#ai` : ""}`);
 }
 
 export async function updateRecord(id: string, input: unknown): Promise<ActionResult> {
@@ -316,7 +316,12 @@ export async function updateSaved(savedId: string, input: unknown): Promise<Acti
 }
 
 /** Creates an application or proposal from a saved/discovered opportunity. */
-export async function startFromOpportunity(kindInput: PipelineKind, opportunityId: string, savedId?: string | null): Promise<ActionResult> {
+/** AI tools a job page can open straight away. */
+export type AiStart = "cv_tailoring" | "cover_letter" | "interview_prep" | "proposal";
+const AI_STARTS: AiStart[] = ["cv_tailoring", "cover_letter", "interview_prep", "proposal"];
+
+export async function startFromOpportunity(kindInput: PipelineKind, opportunityId: string, savedId?: string | null, aiInput?: AiStart | null): Promise<ActionResult> {
+  const ai = aiInput && AI_STARTS.includes(aiInput) ? aiInput : null;
   const kind = kindSchema.safeParse(kindInput);
   if (!kind.success || !idSchema.safeParse(opportunityId).success) return fail("That opportunity no longer exists.");
   const { supabase, userId } = await session();
@@ -329,7 +334,7 @@ export async function startFromOpportunity(kindInput: PipelineKind, opportunityI
     .eq("opportunity_id", opportunityId)
     .is("deleted_at", null)
     .maybeSingle();
-  if (existing) redirect(`${KIND_META[kind.data].base}/${existing.id}`);
+  if (existing) redirect(`${KIND_META[kind.data].base}/${existing.id}${ai ? `?ai=${ai}#ai` : ""}`);
 
   const { data: opp } = await supabase
     .from("opportunities")
@@ -368,5 +373,5 @@ export async function startFromOpportunity(kindInput: PipelineKind, opportunityI
           proposal_submitted_at: "",
           actual_revenue: "",
         };
-  return createRecord(kind.data, input, { opportunityId, savedId });
+  return createRecord(kind.data, input, { opportunityId, savedId, ai });
 }

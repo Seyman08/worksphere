@@ -177,14 +177,23 @@ export async function reviewPost(postId: string, approve: boolean, note: string)
   if (!id.safeParse(postId).success) return fail("We couldn't find that post.");
   const { error } = await supabase.rpc("review_job_post", { p_post: postId, p_approve: approve, p_note: note.slice(0, 2000) || null });
   if (error) return fail(hiringError(error.message));
+  // Free launch: with payments off, an approved post goes live straight away.
+  const free = approve && !paymentsConfigured();
+  if (free) {
+    const { error: e } = await supabase.rpc("activate_job_post", { p_post: postId, p_payment_reference: null });
+    if (e) return fail(hiringError(e.message));
+  }
   const { data: post } = await supabase.from("job_posts").select("employer_id, title").eq("id", postId).maybeSingle();
   if (post) {
-    await notifyUser(createAdminClient(), post.employer_id as string, approve
-      ? { title: `"${post.title as string}" was approved`, body: "Pay to publish it for 30 days.", link: `/hiring/${postId}` }
-      : { title: `"${post.title as string}" needs changes`, body: note.slice(0, 400), link: `/hiring/${postId}` });
+    await notifyUser(createAdminClient(), post.employer_id as string, free
+      ? { title: `"${post.title as string}" is live`, body: "Approved and published for 30 days. People can now find it on Discover and apply.", link: `/hiring/${postId}` }
+      : approve
+        ? { title: `"${post.title as string}" was approved`, body: "Pay to publish it for 30 days.", link: `/hiring/${postId}` }
+        : { title: `"${post.title as string}" needs changes`, body: note.slice(0, 400), link: `/hiring/${postId}` });
   }
   revalidatePath("/admin/posts");
-  return { ok: true, message: approve ? "Approved. The employer has been told to pay." : "Sent back with your note." };
+  revalidatePath(`/hiring/${postId}`);
+  return { ok: true, message: free ? "Approved and published for 30 days (posting is free while payments are off)." : approve ? "Approved. The employer has been told to pay." : "Sent back with your note." };
 }
 
 /** Admins can publish an approved post without payment (for testing or partners). */

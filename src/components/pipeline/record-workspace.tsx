@@ -13,6 +13,8 @@ import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { formatDate, formatPay, relativeDate } from "@/lib/format";
 import { KIND_META, statusDef, type PipelineKind } from "@/lib/pipeline";
+import { followUpMessage, waitingSince } from "@/lib/follow-up";
+import { FollowUpCard } from "./follow-up-card";
 import { createClient } from "@/lib/supabase/server";
 import { aiStatus, loadGenerations } from "@/server/ai/queries";
 import { loadRecord } from "@/server/pipeline";
@@ -60,6 +62,26 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
     const c = first(row.current as unknown as { id: string; version_number: number } | null);
     return c ? [{ versionId: c.id, version: c.version_number, name: row.name as string, kind: row.kind as string }] : [];
   });
+
+  // Waiting 5+ days for a reply? Offer a ready follow-up message.
+  const since = waitingSince({ kind, status: r.status, applied_at: r.applied_at ?? null, proposal_submitted_at: r.proposal_submitted_at ?? null });
+  const waitedDays = since ? Math.floor((new Date().getTime() - new Date(since).getTime()) / 86_400_000) : 0;
+  const followUp =
+    since && waitedDays >= 5
+      ? {
+          days: waitedDays,
+          ...followUpMessage({
+            kind,
+            status: r.status,
+            title: r.title,
+            organisation_name: r.organisation_name ?? null,
+            contact_name: r.contact_name ?? null,
+            applied_at: r.applied_at ?? null,
+            proposal_submitted_at: r.proposal_submitted_at ?? null,
+            your_name: user.fullName,
+          }),
+        }
+      : null;
 
   const facts: [string, React.ReactNode][] =
     kind === "employment"
@@ -114,6 +136,19 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="min-w-0 space-y-6">
+          {followUp ? (
+            <Card id="follow-up" className="scroll-mt-24">
+              <CardHeader>
+                <CardTitle>Follow up</CardTitle>
+                <CardDescription>
+                  It&apos;s been {followUp.days} days with no reply. A short, polite message often gets one. Here&apos;s one ready to send.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <FollowUpCard subject={followUp.subject} body={followUp.body} email={r.contact_email ?? null} />
+              </CardContent>
+            </Card>
+          ) : null}
           <Card>
             <CardHeader>
               <CardTitle>{kind === "employment" ? "Interviews" : "Calls and meetings"}</CardTitle>
@@ -133,7 +168,7 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="ai" className="scroll-mt-24">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Sparkles className="size-4 text-brand-600" aria-hidden /> AI assistant

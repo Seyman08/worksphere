@@ -26,7 +26,7 @@ export function UserMenu({ name, email, planCode, isAdmin = false }: { name: str
         <div className="px-3 py-2">
           <p className="truncate text-sm font-medium">{name}</p>
           <p className="truncate text-xs text-ink-faint">{email}</p>
-          <p className="mt-1 inline-flex rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-ink-soft">{planCode} plan</p>
+          {planCode !== "free" ? <p className="mt-1 inline-flex rounded-full bg-muted px-2 py-0.5 text-xs capitalize text-ink-soft">{planCode} plan</p> : null}
         </div>
         <div className="my-1 h-px bg-line" />
         <Link href="/settings" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-muted">

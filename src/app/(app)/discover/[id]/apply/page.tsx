@@ -53,6 +53,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ id: stri
           <CardContent>
             <ApplyForm
               postId={post.id}
+              jobTitle={post.title}
               cvs={cvs}
               preferredCv={preferred ?? null}
               coverLetter={post.cover_letter}

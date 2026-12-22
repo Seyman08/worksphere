@@ -21,6 +21,8 @@ import { createClient } from "@/lib/supabase/server";
 import { cleanDescription } from "@/lib/text";
 import { loadMatchProfile } from "@/server/discovery";
 import { LIVE_BOARD_SOURCES } from "@/server/liveness/run";
+import { AiQuickStart } from "@/components/discover/ai-quick-start";
+import { ShareButton } from "@/components/discover/share-button";
 import { DeleteSubmitted } from "./delete-submitted";
 import { ReportForm } from "./report-form";
 
@@ -200,7 +202,14 @@ export default async function OpportunityPage({ params, searchParams }: { params
             <h1 className="text-2xl font-semibold tracking-tight">{opp.title}</h1>
             {opp.organisation_name ? (
               <p className="flex items-center gap-2 text-ink-soft">
-                <Building2 className="size-4" aria-hidden /> {opp.organisation_name}
+                <Building2 className="size-4" aria-hidden />
+                {opp.is_user_submitted ? (
+                  opp.organisation_name
+                ) : (
+                  <Link href={`/companies/${encodeURIComponent(opp.organisation_name)}`} className="underline-offset-2 hover:text-ink hover:underline">
+                    {opp.organisation_name}
+                  </Link>
+                )}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -214,13 +223,15 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 )
               ) : null}
               {opp.apply_url && !expired ? (
-                <a href={opp.apply_url} target="_blank" rel="noopener" className={buttonVariants()}>
+                <a href={opp.is_user_submitted ? opp.apply_url : `/go/${opp.id}`} target="_blank" rel="noopener" className={buttonVariants()}>
                   Apply on {opp.is_user_submitted ? "the original site" : source?.name ?? "the original site"} <ExternalLink aria-hidden />
                 </a>
               ) : null}
               <SaveButton opportunityId={opp.id} initialSaved={Boolean(saved)} withLabel />
               <TrackButton kind={kindForCategory(opp.category)} opportunityId={opp.id} savedId={saved?.id ?? null} />
+              {!opp.is_user_submitted ? <ShareButton path={`/jobs/${opp.id}`} title={opp.title} size="md" /> : null}
             </div>
+            {!expired ? <AiQuickStart opportunityId={opp.id} freelance={kindForCategory(opp.category) === "freelance"} savedId={saved?.id ?? null} /> : null}
             {!expired && !opp.submitted_by && (opp.apply_url || opp.original_url) ? (
               <LiveCheck
                 opportunityId={opp.id}

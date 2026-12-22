@@ -2,6 +2,8 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { DraftNote } from "@/components/ui/draft-note";
+import { useDraft } from "@/lib/hooks/use-draft";
 import { ConfiguredFields } from "@/components/forms/configured-fields";
 import { toFormValues, type FieldDef, type Option } from "@/components/forms/field-config";
 import { useActionForm } from "@/components/forms/use-action-form";
@@ -33,10 +35,28 @@ export function SubmitForm({ countries }: { countries: Option[] }) {
     defaultValues: { ...toFormValues(fields, null), category: "employment" },
   });
   const { status, pending, run } = useActionForm(form);
+  const values = form.watch();
+  const draft = useDraft<Record<string, unknown>>({
+    key: "add-job",
+    title: `Adding a job${values.title ? `: ${String(values.title)}` : ""}`,
+    value: values,
+    isEmpty: (d) => !Object.entries(d).some(([k, v]) => k !== "category" && typeof v === "string" && v.trim()),
+    restore: (d) => form.reset({ ...form.getValues(), ...d }),
+  });
 
   return (
-    <form noValidate className="space-y-5" onSubmit={form.handleSubmit(() => run(() => submitOpportunity(form.getValues())))}>
+    <form
+      noValidate
+      className="space-y-5"
+      onSubmit={form.handleSubmit(() =>
+        run(() => {
+          draft.discard();
+          return submitOpportunity(form.getValues());
+        }),
+      )}
+    >
       {status?.tone === "error" ? <Alert tone="error">{status.text}</Alert> : null}
+      <DraftNote restoredAt={draft.restoredAt} savedAt={draft.savedAt} />
       <ConfiguredFields fields={fields} register={form.register} errors={form.formState.errors} idPrefix="submit" />
       <Button type="submit" loading={pending}>
         Add opportunity

@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DraftNote } from "@/components/ui/draft-note";
 import { Field, Input } from "@/components/ui/form-controls";
+import { useDraft } from "@/lib/hooks/use-draft";
 import { applyToPost } from "@/server/hiring/actions";
 import { Msg, useRun } from "./use-run";
 
@@ -16,6 +18,7 @@ const area = "w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm 
 
 export function ApplyForm({
   postId,
+  jobTitle,
   cvs,
   preferredCv,
   coverLetter,
@@ -25,6 +28,7 @@ export function ApplyForm({
   defaultCurrency,
 }: {
   postId: string;
+  jobTitle?: string;
   cvs: Option[];
   preferredCv: string | null;
   coverLetter: "off" | "optional" | "required";
@@ -44,6 +48,25 @@ export function ApplyForm({
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const { msg, setMsg, pending, run } = useRun();
   const err = (k: string) => errors[k]?.[0];
+
+  // Saved as you type, so you can finish it later (on any device).
+  type Draft = { cv: string; letter: string; answers: Record<string, string>; amount: string; currency: string; days: string; proposal: string };
+  const blank = (d: Draft) => !d.letter.trim() && !d.proposal.trim() && !d.amount && !d.days && !Object.values(d.answers).some((a) => a.trim());
+  const draft = useDraft<Draft>({
+    key: `apply:${postId}`,
+    title: `Applying: ${jobTitle ?? "a job on Worksphere"}`,
+    value: { cv, letter, answers, amount, currency, days, proposal },
+    isEmpty: blank,
+    restore: (d) => {
+      if (d.cv && (!cvs.length || cvs.some((c) => c.value === d.cv))) setCv(d.cv);
+      setLetter(d.letter ?? "");
+      setAnswers(d.answers ?? {});
+      setAmount(d.amount ?? "");
+      if (d.currency) setCurrency(d.currency);
+      setDays(d.days ?? "");
+      setProposal(d.proposal ?? "");
+    },
+  });
 
   const submit = () => {
     const missing = questions.filter((q) => q.required && !(answers[q.id] ?? "").trim());
@@ -67,13 +90,17 @@ export function ApplyForm({
         return r;
       },
       (r) => {
-        if (r.ok && r.data) router.push(`/applications/direct/${r.data.id}?sent=1`);
+        if (r.ok && r.data) {
+          draft.discard();
+          router.push(`/applications/direct/${r.data.id}?sent=1`);
+        }
       },
     );
   };
 
   return (
     <form noValidate className="space-y-6" onSubmit={(e) => { e.preventDefault(); setMsg(null); submit(); }}>
+      <DraftNote restoredAt={draft.restoredAt} savedAt={draft.savedAt} />
       <Field id="a-cv" label="CV" hint={cvs.length ? "Pick one of your CVs." : undefined}>
         {cvs.length ? (
           <select id="a-cv" className={select} value={cv} onChange={(e) => setCv(e.target.value)}>

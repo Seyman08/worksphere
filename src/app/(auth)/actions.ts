@@ -1,11 +1,12 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { authErrorMessage, fail, type ActionResult } from "@/lib/action-result";
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
+import { REF_COOKIE, validRef } from "@/server/referrals/claim";
 import {
   forgotPasswordSchema,
   resetPasswordSchema,
@@ -15,11 +16,16 @@ import {
 } from "@/lib/validation/auth";
 
 async function siteUrl(): Promise<string> {
-  if (process.env.NEXT_PUBLIC_SITE_URL) return publicEnv.siteUrl;
+  if (process.env.NEXT_PUBLIC_SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL) return publicEnv.siteUrl;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "http";
   return host ? `${proto}://${host}` : publicEnv.siteUrl;
+}
+
+async function inviteCode(): Promise<{ ref?: string }> {
+  const c = (await cookies()).get(REF_COOKIE)?.value;
+  return validRef(c) ? { ref: c } : {};
 }
 
 export async function signUp(input: unknown): Promise<ActionResult> {
@@ -31,7 +37,8 @@ export async function signUp(input: unknown): Promise<ActionResult> {
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { full_name: parsed.data.fullName },
+      // Who invited them (from a friend's link), kept until they confirm.
+      data: { full_name: parsed.data.fullName, ...(await inviteCode()) },
       emailRedirectTo: `${await siteUrl()}/auth/confirm?next=/onboarding`,
     },
   });

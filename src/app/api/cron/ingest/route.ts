@@ -5,6 +5,7 @@ import { withJobLog } from "@/server/jobs";
 import { discoverCompanyBoards } from "@/server/ingestion/discover-boards";
 import { runIngestion } from "@/server/ingestion/run";
 import { runJobAlerts } from "@/server/alerts/run";
+import { notifyCompanyFollowers } from "@/server/companies/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -32,13 +33,15 @@ export async function GET(request: NextRequest) {
     const results = await withJobLog("ingest", () => runIngestion({ only }));
     // New listings are in: tell people whose alerts match.
     const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
+    // New jobs at companies people follow.
+    const follows = await withJobLog("company_follows", () => notifyCompanyFollowers(createAdminClient())).catch(() => null);
     // Worksphere job posts past their 30 days come down.
     const expiredPosts = await withJobLog("expire_job_posts", async () => {
       const { data, error } = await createAdminClient().rpc("expire_job_posts");
       if (error) throw new Error(error.message);
       return Number(data ?? 0);
     }).catch(() => null);
-    return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results, alerts, expiredPosts });
+    return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results, alerts, follows, expiredPosts });
   } catch (error) {
     console.error("[cron/ingest]", error);
     return NextResponse.json({ ok: false, error: "Ingestion failed" }, { status: 500 });

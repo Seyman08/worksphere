@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { billingConfigured } from "@/lib/billing";
 import { PageHeader } from "@/components/app/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,6 +8,8 @@ import { requireOnboardedUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { InstallApp, PushToggle } from "@/components/pwa/app-controls";
 import { AccountForm, DangerZone, NotificationForm, SessionsCard } from "./settings-forms";
+import { TelegramCard } from "./telegram-card";
+import { telegramConfigured } from "@/server/telegram/send";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -18,6 +21,8 @@ export default async function SettingsPage() {
     .select("in_app_enabled, email_enabled, browser_enabled, email_digest")
     .eq("user_id", user.id)
     .maybeSingle();
+
+  const { data: tg } = await supabase.from("telegram_links").select("enabled, username").eq("user_id", user.id).maybeSingle();
 
   return (
     <>
@@ -62,6 +67,16 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
 
+        <Card id="telegram">
+          <CardHeader>
+            <CardTitle>Telegram</CardTitle>
+            <CardDescription>Job alerts in Telegram, free.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <TelegramCard available={telegramConfigured()} linked={Boolean(tg)} enabled={tg?.enabled ?? false} username={(tg?.username as string | null) ?? null} />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>Phone app and notifications</CardTitle>
@@ -76,16 +91,24 @@ export default async function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Plan</CardTitle>
+            <CardTitle>{billingConfigured() ? "Plan" : "Your account"}</CardTitle>
             <CardDescription>
-              You&apos;re on the <span className="capitalize">{user.planCode}</span> plan.
+              {billingConfigured() ? (
+                <>
+                  You&apos;re on the <span className="capitalize">{user.planCode}</span> plan.
+                </>
+              ) : (
+                "Worksphere is free for now, with every feature switched on."
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
-              <Link href="/settings/billing" className={buttonVariants({ variant: "secondary" })}>
-                Plans and billing
-              </Link>
+              {billingConfigured() ? (
+                <Link href="/settings/billing" className={buttonVariants({ variant: "secondary" })}>
+                  Plans and billing
+                </Link>
+              ) : null}
               <Link href="/settings/email" className={buttonVariants({ variant: "secondary" })}>
                 Email forwarding and inbox
               </Link>

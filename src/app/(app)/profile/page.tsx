@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Layers } from "lucide-react";
+import { FileUp, Layers } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { toFormValues } from "@/components/forms/field-config";
 import { buttonVariants } from "@/components/ui/button";
@@ -60,9 +60,14 @@ export default async function ProfilePage() {
         title="My Profile"
         description="Everything here is reused for your CVs, applications and proposals. Only you can see it."
         actions={
-          <Link href="/profile/variants" className={buttonVariants({ variant: "secondary" })}>
-            <Layers aria-hidden /> Profile versions ({data.variants.length})
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/profile/import" className={buttonVariants()}>
+              <FileUp aria-hidden /> Fill from my CV
+            </Link>
+            <Link href="/profile/variants" className={buttonVariants({ variant: "secondary" })}>
+              <Layers aria-hidden /> Profile versions ({data.variants.length})
+            </Link>
+          </div>
         }
       />
 

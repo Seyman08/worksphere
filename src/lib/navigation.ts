@@ -13,8 +13,7 @@ import {
   Settings,
   UserRound,
   Wrench,
-  type LucideIcon,
-} from "lucide-react";
+  type LucideIcon, Gift } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -36,6 +35,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/reminders", label: "Reminders", icon: Bell, milestone: 6 },
   { href: "/insights", label: "Insights", icon: ChartColumn, milestone: 6 },
   { href: "/profile", label: "My Profile", icon: UserRound, milestone: 2 },
+  { href: "/invite", label: "Invite friends", icon: Gift, milestone: 8 },
   { href: "/settings", label: "Settings", icon: Settings, milestone: 1 },
 ];
 

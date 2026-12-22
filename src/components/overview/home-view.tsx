@@ -47,7 +47,7 @@ function JobInitial({ name, i, className }: { name: string | null; i: number; cl
 }
 
 /** How Home looks, from its data (kept apart so every screen size can be tested). */
-export function HomeView({ data, below }: { data: HomeData; below?: ReactNode }) {
+export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNode; top?: ReactNode }) {
   const { firstName, matches, completion } = data;
   const best = matches[0] ?? null;
   const more = matches.slice(1, 4);
@@ -89,6 +89,7 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
     <>
       <InstallBanner />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
+        {top}
         {/* Welcome and search */}
         <section className="relative overflow-hidden rounded-[1.75rem] bg-brand-600 p-5 text-white sm:rounded-[2rem] sm:p-8 lg:col-span-6">
           <div aria-hidden className="absolute -right-10 -top-10 size-36 rounded-full bg-brand-500 sm:-right-12 sm:-top-12 sm:size-56" />
@@ -190,7 +191,8 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
               <h2 className="text-base font-black sm:text-xl">Tell us what you&apos;re after</h2>
               <p className="text-sm text-ink-soft">Add your skills and the roles you want, and your best match will show up here each day.</p>
               <div className="flex flex-wrap gap-2">
-                <Link href="/profile" className={buttonVariants()}>Update my profile</Link>
+                <Link href="/profile/import" className={buttonVariants()}>Fill from my CV</Link>
+                <Link href="/profile" className={buttonVariants({ variant: "secondary" })}>Update my profile</Link>
                 <Link href="/discover" className={buttonVariants({ variant: "secondary" })}>
                   <Compass aria-hidden /> Browse jobs
                 </Link>
@@ -305,6 +307,9 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
                 <div className="h-full rounded-full bg-brand-600" style={{ width: `${completion.percent}%` }} />
               </div>
             </div>
+            <Link href="/profile/import" className={buttonVariants({ className: "w-full sm:w-auto" })}>
+              Fill from my CV
+            </Link>
             <Link href="/profile" className={buttonVariants({ variant: "secondary", className: "w-full sm:w-auto" })}>
               Finish my profile
             </Link>

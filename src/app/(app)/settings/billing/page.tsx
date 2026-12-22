@@ -53,7 +53,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
 
       {success ? <Alert tone="success" className="mb-4">Thanks! Your payment went through. Your new plan can take a few seconds to appear; refresh if it hasn&apos;t yet.</Alert> : null}
       {cancelled ? <Alert tone="info" className="mb-4">Payment cancelled. You haven&apos;t been charged.</Alert> : null}
-      {!configured ? <Alert tone="info" className="mb-4">Payments aren&apos;t switched on for this site yet, so plans can&apos;t be bought here.</Alert> : null}
+      {!configured ? <Alert tone="info" className="mb-4">Worksphere is free for now: every feature is switched on for everyone, so there&apos;s nothing to buy yet.</Alert> : null}
       {sub?.status === "past_due" || sub?.status === "unpaid" ? (
         <Alert tone="warning" className="mb-4">Your last payment didn&apos;t go through. Update your card in Manage billing to keep your plan.</Alert>
       ) : null}

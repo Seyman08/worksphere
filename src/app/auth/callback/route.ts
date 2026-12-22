@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/validation/auth";
+import { claimReferral } from "@/server/referrals/claim";
 
 /** OAuth (Google) return URL. */
 export async function GET(request: NextRequest) {
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, request.url));
+    if (!error) return claimReferral(supabase, request, NextResponse.redirect(new URL(next, request.url)));
   }
 
   const failure = new URL("/login", request.url);

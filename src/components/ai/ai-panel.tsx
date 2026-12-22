@@ -1,7 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/ui/form-controls";
 import { runGeneration } from "@/server/ai/actions";
 
@@ -35,6 +35,33 @@ export function AiPanel({
   const [error, setError] = useState<string | null>(null);
   const [, start] = useTransition();
 
+  const actions = kind === "employment" ? EMPLOYMENT : FREELANCE;
+  const run = (k: Action["kind"]) => {
+    setError(null);
+    setRunning(k);
+    start(async () => {
+      const r = await runGeneration({ kind: k, applicationId, variantId: variant || null });
+      setRunning(null);
+      if (!r.ok) setError(r.error);
+    });
+  };
+
+  // Opened from a job page's "Tailor my CV" (etc.) button: start that one now, once.
+  useEffect(() => {
+    if (!status.available) return;
+    const url = new URL(window.location.href);
+    const want = url.searchParams.get("ai");
+    if (!want || !actions.some((a) => a.kind === want)) return;
+    // Start just after the first paint, not during it, and only once.
+    const t = setTimeout(() => {
+      url.searchParams.delete("ai");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      run(want as Action["kind"]);
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (!status.available) return <Alert tone="info">{status.reason}</Alert>;
 
   return (
@@ -53,20 +80,12 @@ export function AiPanel({
         </label>
       ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
-        {(kind === "employment" ? EMPLOYMENT : FREELANCE).map((a) => (
+        {actions.map((a) => (
           <button
             key={a.kind}
             type="button"
             disabled={running !== null}
-            onClick={() => {
-              setError(null);
-              setRunning(a.kind);
-              start(async () => {
-                const r = await runGeneration({ kind: a.kind, applicationId, variantId: variant || null });
-                setRunning(null);
-                if (!r.ok) setError(r.error);
-              });
-            }}
+            onClick={() => run(a.kind)}
             className="rounded-lg border border-line bg-surface p-3 text-left transition-colors hover:border-brand-200 hover:bg-brand-50/40 disabled:opacity-60"
           >
             <span className="flex items-center gap-1.5 text-sm font-medium">
