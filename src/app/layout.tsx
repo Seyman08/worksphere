@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import { Splash } from "@/components/pwa/splash";
+import { SiteAnalytics } from "@/components/site-analytics";
 import "@fontsource-variable/nunito";
 import "./globals.css";
 import { publicEnv } from "@/lib/env";
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Splash />
         <Providers>{children}</Providers>
         <RegisterServiceWorker />
+        <SiteAnalytics />
       </body>
     </html>
   );

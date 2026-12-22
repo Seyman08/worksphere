@@ -16,6 +16,11 @@ export default function PrivacyPage() {
         <li>Documents you upload, such as CVs and cover letters. These are stored privately and only you can access them.</li>
         <li>Records you create: saved opportunities, applications, proposals, notes and reminders.</li>
         <li>If you connect an email account, only the messages needed to link communications to your applications.</li>
+        <li>
+          Usage: when you last opened the app, and anonymous page-view counts (Vercel Web Analytics, which uses no cookies). If
+          something breaks, an error report without your IP address or cookies (Sentry). We use these to see what works and fix
+          what doesn&apos;t.
+        </li>
       </ul>
       <h2>Why we collect it</h2>
       <p>

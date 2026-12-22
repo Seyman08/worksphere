@@ -9,6 +9,7 @@ import { SetupRequired } from "@/components/setup-required";
 import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
 import { deliverAndCountUnread } from "@/server/reminders/queries";
 
 // Always check the signed-in user per request; never serve a cached shell.
@@ -18,7 +19,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!isSupabaseConfigured()) return <SetupRequired />;
   const user = await requireOnboardedUser();
   // Delivers any due reminders, then counts what's unread (bell and Inbox tab).
-  const unread = await deliverAndCountUnread().catch(() => 0);
+  // Also notes that they opened the app (at most once an hour), for Admin's growth numbers.
+  const [unread] = await Promise.all([
+    deliverAndCountUnread().catch(() => 0),
+    createClient()
+      .then((db) => db.rpc("touch_last_seen"))
+      .catch(() => null),
+  ]);
   const name = user.fullName ?? user.email;
 
   return (
