@@ -41,3 +41,16 @@ describe("search spellings", () => {
     expect(roleSpellings("Front end developer")).toEqual(expect.arrayContaining(["front end developer", "frontend developer", "front end engineer", "frontend engineer"]));
   });
 });
+
+import { titleTier } from "@/lib/matching";
+describe("what you typed comes first", () => {
+  it("ranks the exact role above jobs that only mention it", () => {
+    expect(titleTier("wordpress developer", "Senior WordPress Developer")).toBe(3);
+    expect(titleTier("wordpress developer", "WordPress Engineer (WooCommerce)")).toBe(3);
+    expect(titleTier("front end developer", "Frontend Engineer")).toBe(3);
+    expect(titleTier("wordpress developer", "Developer, WordPress sites")).toBe(2);
+    expect(titleTier("wordpress developer", "WordPress Specialist")).toBe(1);
+    expect(titleTier("wordpress developer", "Business Developer")).toBe(0);
+    expect(titleTier("wordpress developer", "Partner Engineer, Certified Integrators")).toBe(0);
+  });
+});

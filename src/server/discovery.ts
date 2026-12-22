@@ -3,7 +3,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
-import { isRelevant, roleSpellings, scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
+import { isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
   id: string;
@@ -102,10 +102,19 @@ export async function searchOpportunities(userId: string, params: DiscoverParams
 
   const byMatch = effectiveSort(params) === "match";
   if (byMatch) {
-    // The kind of work they're after first, then by score.
+    // What they typed comes first ("WordPress Developer" in the title beats a
+    // "Business Developer" that mentions WordPress), then the kind of work
+    // they're after, then the match score.
+    const q = params.q.trim();
+    const tier = new Map(scored.map((r) => [r.id, q ? titleTier(q, r.title) : 0]));
     const rel = new Map(scored.map((r) => [r.id, isRelevant(profile, r.title)]));
     scored = scored
-      .sort((a, b) => Number(rel.get(b.id)) - Number(rel.get(a.id)) || (b.match.score ?? -1) - (a.match.score ?? -1))
+      .sort(
+        (a, b) =>
+          tier.get(b.id)! - tier.get(a.id)! ||
+          Number(rel.get(b.id)) - Number(rel.get(a.id)) ||
+          (b.match.score ?? -1) - (a.match.score ?? -1),
+      )
       .slice((params.page - 1) * PAGE_SIZE, params.page * PAGE_SIZE);
   }
 

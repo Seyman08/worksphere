@@ -14,6 +14,13 @@ import { requireOnboardedUser } from "@/lib/auth/session";
 import { MATCH_POOL, SORTS, describeSearch, effectiveSort, parseDiscoverParams, toQueryString, type DiscoverParams } from "@/lib/discovery-params";
 import { createClient } from "@/lib/supabase/server";
 import { searchOpportunities } from "@/server/discovery";
+import { after } from "next/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { querySearchRunning, searchSitesForQuery } from "@/server/ingestion/profile-search";
+import { SearchingRefresh } from "@/components/overview/searching-refresh";
+
+// Room for the background job-site search a search can start.
+export const maxDuration = 60;
 
 export const metadata: Metadata = { title: "Discover" };
 
@@ -132,8 +139,32 @@ async function DiscoverResults({
       return { ok: false as const };
     },
   );
+  // Few proven-open jobs for what they typed? Ask the job sites for it now,
+  // in the background (at most every 6 hours per search), and say so.
+  let lookingFurther = false;
+  if (result.ok && params.q.trim().length >= 3 && result.total < 30 && params.page === 1) {
+    const admin = createAdminClient();
+    if (await querySearchRunning(admin, params.q).catch(() => false)) lookingFurther = true;
+    else {
+      const q = params.q;
+      const since = new Date(new Date().getTime() - 6 * 3_600_000).toISOString();
+      const { data: recent } = await admin.from("query_searches").select("query").eq("query", q.replace(/["()]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120)).gte("searched_at", since).maybeSingle();
+      if (!recent) {
+        lookingFurther = true;
+        after(() => searchSitesForQuery(createAdminClient(), q).catch((e) => console.error("[discover] site search", e)));
+      }
+    }
+  }
+
   return (
     <>
+          {lookingFurther ? (
+            <Alert tone="info">
+              <span className="block font-bold">Searching more job sites for “{params.q}”…</span>
+              We only show jobs we&apos;ve confirmed are still open, so new ones appear here as they&apos;re checked (usually within a minute or two).
+              <SearchingRefresh />
+            </Alert>
+          ) : null}
           {!result.ok ? (
             <Alert tone="error">We couldn&apos;t load opportunities right now. Refresh to try again.</Alert>
           ) : result.total === 0 ? (

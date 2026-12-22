@@ -297,3 +297,19 @@ export function roleSpellings(role: string): string[] {
   return [...out].slice(0, 6);
 }
 
+
+/**
+ * How well a listing's title matches what someone typed in the search box:
+ * 3 = the whole phrase ("WordPress Developer"), 2 = every word, 1 = a
+ * specific word (not just "developer"), 0 = none (it only matched the text).
+ */
+export function titleTier(query: string, title: string): number {
+  const q = norm(query.replace(/["()]/g, " ").replace(/\b(or|and|not)\b/gi, " "));
+  if (!q) return 0;
+  const t = norm(title);
+  if (` ${t} `.includes(` ${q} `)) return 3;
+  const words = [...tokens(q)];
+  const have = tokens(t);
+  if (words.length && words.every((w) => have.has(w))) return 2;
+  return words.some((w) => !GENERIC_ROLE.has(w) && have.has(w)) ? 1 : 0;
+}

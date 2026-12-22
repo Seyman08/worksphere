@@ -133,3 +133,26 @@ export async function refreshJobsForEveryone(db: SupabaseClient, maxRoles = 30) 
   const result = await searchJobsForRoles(db, roles, { checkLimit: 400 });
   return { roles: roles.length, ...result };
 }
+
+/**
+ * A Discover search that found few jobs: ask the job sites for it now (in the
+ * background), at most once every 6 hours per search. True if one started.
+ */
+export async function searchSitesForQuery(db: SupabaseClient, raw: string): Promise<boolean> {
+  const query = raw.replace(/["()]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120);
+  if (query.length < 3) return false;
+  const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+  const { data: recent } = await db.from("query_searches").select("searched_at").eq("query", query).gte("searched_at", since).maybeSingle();
+  if (recent) return false;
+  await db.from("query_searches").upsert({ query, searched_at: new Date().toISOString(), found: null });
+  const r = await searchJobsForRoles(db, [query], { checkLimit: 30 });
+  await db.from("query_searches").update({ found: r.open }).eq("query", query);
+  return true;
+}
+
+/** True while a search for this was sent in the last few minutes (so Discover can say it's looking). */
+export async function querySearchRunning(db: SupabaseClient, raw: string): Promise<boolean> {
+  const query = raw.replace(/["()]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120);
+  const { data } = await db.from("query_searches").select("searched_at, found").eq("query", query).maybeSingle();
+  return Boolean(data && data.found === null && Date.now() - new Date(data.searched_at as string).getTime() < 4 * 60_000);
+}
