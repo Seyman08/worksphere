@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normaliseSupabaseUrl } from "@/lib/env";
 import { ADAPTERS, missingEnv } from "./adapters";
-import { createFetchJson } from "./http";
+import { OUT_OF_TIME, createFetchJson } from "./http";
 import { pruneBoards } from "./discover-boards";
 import { toIngestItem } from "./transform";
 import type { FetchJson, IngestItem } from "./types";
@@ -40,9 +40,11 @@ export async function runIngestion(options: {
   only?: string[];
   force?: boolean;
   log?: (msg: string) => void;
+  /** When to stop fetching (ms since epoch), leaving time to save what was fetched. */
+  deadline?: number;
 } = {}): Promise<SourceResult[]> {
   const db = options.db ?? createServiceClient();
-  const fetchJson = options.fetchJson ?? createFetchJson();
+  const fetchJson = options.fetchJson ?? createFetchJson({ deadline: options.deadline });
   const log = options.log ?? ((m: string) => console.log(`[ingest] ${m}`));
 
   const { data: sources, error } = await db
@@ -92,6 +94,9 @@ async function syncSource(
   const { data: syncLog } = await db.from("source_sync_logs").insert({ source_id: source.id, started_at: started.toISOString() }).select("id").single();
   const errors: string[] = [];
   const failedBoards: string[] = [];
+  // Boards not reached before time ran out: left alone this run, and not counted as failing.
+  const unreachedBoards: string[] = [];
+  let ranOutOfTime = false;
 
   try {
     const listings = await adapter.fetchListings(
@@ -102,12 +107,21 @@ async function syncSource(
         errors.push(m);
       },
       (m, boardId) => {
+        if (m.includes(OUT_OF_TIME)) {
+          ranOutOfTime = true;
+          unreachedBoards.push(boardId ?? "");
+          return;
+        }
         log(`FAILED ${m}`);
         errors.push(m);
         failedBoards.push(boardId ?? "");
       },
     );
-    if (failedBoards.length) result.message = `${failedBoards.length} board(s) failed: ${failedBoards.join(", ")}.`;
+    const notes: string[] = [];
+    if (failedBoards.length) notes.push(`${failedBoards.length} board(s) failed: ${failedBoards.join(", ")}.`);
+    if (ranOutOfTime) notes.push(`Ran out of time${unreachedBoards.filter(Boolean).length ? `; ${unreachedBoards.filter(Boolean).length} board(s) left for the next run` : ""}.`);
+    if (ranOutOfTime) errors.push(OUT_OF_TIME);
+    if (notes.length) result.message = notes.join(" ");
     result.fetched = listings.length;
     log(`${source.key}: fetched ${listings.length} listing(s)`);
 
@@ -141,19 +155,21 @@ async function syncSource(
 
     // Only expire when every batch saved; a failed batch could otherwise make
     // live jobs look closed. Boards that failed to load are left untouched.
-    if (result.status === "succeeded") {
+    // A cut-short fetch we can't pin to a board means the list is incomplete: close nothing this time.
+    const incomplete = ranOutOfTime && unreachedBoards.some((b) => !b);
+    if (result.status === "succeeded" && !incomplete) {
       const { data: expired, error } = await db.rpc("expire_stale_opportunities", {
         p_source: source.id,
         p_run_started: started.toISOString(),
         p_complete_feed: adapter.completeFeed,
         p_max_age_days: adapter.maxAgeDays,
-        p_skip_prefixes: failedBoards.filter(Boolean).map((b) => `${b}:`),
+        p_skip_prefixes: [...failedBoards, ...unreachedBoards].filter(Boolean).map((b) => `${b}:`),
       });
       if (error) errors.push(`Expiry: ${error.message}`);
       else result.expired = Number(expired ?? 0);
     }
 
-    if (failedBoards.length && result.status === "succeeded") result.status = "partial";
+    if ((failedBoards.length || ranOutOfTime) && result.status === "succeeded") result.status = "partial";
     // Company boards that keep failing (gone or renamed) are dropped after about a week.
     const pruned = pruneBoards(source.key, source.config ?? {}, failedBoards);
     await db

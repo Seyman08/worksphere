@@ -84,9 +84,24 @@ export const himalayas: SourceAdapter = {
       const data = (await fetchJson(url)) as { jobs?: unknown[] };
       return Array.isArray(data?.jobs) ? data.jobs : [];
     };
+    // First: remote jobs open to people in Nigeria and across Africa (so they never get cut off).
+    if (!config.searchOnly) {
+      for (const [cc, pages] of AFRICA_COUNTRIES) {
+        for (let page = 1; page <= pages; page++) {
+          try {
+            const jobs = await get(`https://himalayas.app/jobs/api/search?country=${cc}&exclude_worldwide=true&sort=recent&page=${page}`);
+            raw.push(...jobs);
+            if (jobs.length < 20) break;
+          } catch (e) {
+            (fail ?? log)(`Himalayas ${cc}: ${(e as Error).message}`);
+            break;
+          }
+        }
+      }
+    }
     // Newest jobs across every kind of remote work (skipped for one person's search).
     let offset = 0;
-    for (let page = 0; page < (config.searchOnly ? 0 : 25); page++) {
+    for (let page = 0; page < (config.searchOnly ? 0 : 15); page++) {
       try {
         const jobs = await get(`https://himalayas.app/jobs/api?limit=20&offset=${offset}`);
         raw.push(...jobs);
@@ -105,21 +120,6 @@ export const himalayas: SourceAdapter = {
       } catch (e) {
         (fail ?? log)(`Himalayas "${q}": ${(e as Error).message}`);
         if (/ 429 /.test(` ${(e as Error).message} `)) break;
-      }
-    }
-    // Remote jobs open to people in Nigeria and across Africa.
-    if (!config.searchOnly) {
-      for (const [cc, pages] of AFRICA_COUNTRIES) {
-        for (let page = 1; page <= pages; page++) {
-          try {
-            const jobs = await get(`https://himalayas.app/jobs/api/search?country=${cc}&exclude_worldwide=true&sort=recent&page=${page}`);
-            raw.push(...jobs);
-            if (jobs.length < 20) break;
-          } catch (e) {
-            (fail ?? log)(`Himalayas ${cc}: ${(e as Error).message}`);
-            break;
-          }
-        }
       }
     }
     const out: ParsedListing[] = [];

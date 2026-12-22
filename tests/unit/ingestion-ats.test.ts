@@ -83,3 +83,11 @@ describe("Jooble places", () => {
     expect(a.slice(3)).not.toEqual(b.slice(3));
   });
 });
+
+describe("run time limit", async () => {
+  const { createFetchJson, OUT_OF_TIME } = await import("@/server/ingestion/http");
+  it("stops fetching once the run's time is used up", async () => {
+    const fetchJson = createFetchJson({ deadline: Date.now() - 1 });
+    await expect(fetchJson("https://example.com/x")).rejects.toThrow(OUT_OF_TIME);
+  });
+});

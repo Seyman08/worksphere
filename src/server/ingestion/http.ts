@@ -4,16 +4,20 @@ const USER_AGENT = `Worksphere-Ingest/1.0 (+${process.env.NEXT_PUBLIC_SITE_URL ?
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Thrown once a run's time is used up, so it stops fetching and saves what it has. */
+export const OUT_OF_TIME = "Out of time for this run";
+
 /**
  * Polite JSON fetcher: identifies itself, times out, retries transient
  * failures with backoff, honours Retry-After, and spaces out requests.
  */
-export function createFetchJson(opts: { timeoutMs?: number; retries?: number; minIntervalMs?: number } = {}): FetchJson {
-  const { timeoutMs = 20_000, retries = 2, minIntervalMs = 250 } = opts;
+export function createFetchJson(opts: { timeoutMs?: number; retries?: number; minIntervalMs?: number; deadline?: number } = {}): FetchJson {
+  const { timeoutMs = 20_000, retries = 2, minIntervalMs = 250, deadline } = opts;
   let last = 0;
 
   return async function fetchJson(url: string, init: Parameters<FetchJson>[1] = {}): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
+      if (deadline && Date.now() >= deadline) throw new Error(OUT_OF_TIME);
       const wait = last + minIntervalMs - Date.now();
       if (wait > 0) await sleep(wait);
       last = Date.now();
@@ -29,7 +33,7 @@ export function createFetchJson(opts: { timeoutMs?: number; retries?: number; mi
             ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
             ...init.headers,
           },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: AbortSignal.timeout(deadline ? Math.max(1000, Math.min(timeoutMs, deadline - Date.now())) : timeoutMs),
           redirect: "follow",
         });
       } catch (error) {
