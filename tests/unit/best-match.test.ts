@@ -7,7 +7,7 @@ const { profileSearchQuery } = await import("@/server/discovery");
 describe("finding someone's best matches", () => {
   it("searches for their target roles as phrases and their skills", () => {
     expect(profileSearchQuery({ preferredTitles: ["WordPress Developer", "Front-end Developer"], skills: ["PHP", "WordPress", "React"] })).toBe(
-      '"wordpress developer" or "front end developer" or php or wordpress or react',
+      '"wordpress developer" or "wordpress engineer" or "front end developer" or "frontend developer" or "front end engineer" or "frontend engineer" or php or wordpress or react',
     );
   });
   it("strips symbols so the search can't be tricked, and handles an empty profile", () => {

@@ -58,7 +58,18 @@ const LEVELS = ["entry", "junior", "mid", "senior", "lead", "principal", "execut
 const STOPWORDS = new Set(["senior", "junior", "lead", "principal", "staff", "head", "of", "and", "the", "a", "an", "for", "with", "in", "at", "i", "ii", "iii", "sr", "jr", "remote", "hybrid", "&", "-", "mid", "level", "entry"]);
 const ANNUAL: Record<string, number> = { hour: 2080, day: 260, week: 52, month: 12, year: 1 };
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").trim();
+/** Writes job words one way, so "Front-end", "front end" and "Frontend" all match. */
+function canonWords(s: string): string {
+  return s
+    .replace(/\bfront\s+end\b/g, "frontend")
+    .replace(/\bback\s+end\b/g, "backend")
+    .replace(/\bfull\s+stack\b/g, "fullstack")
+    .replace(/\bword\s+press\b/g, "wordpress")
+    .replace(/\bwp\b/g, "wordpress")
+    .replace(/\b(?:developers?|engineers?|programmers?|devs?)\b/g, "developer")
+    .replace(/\bui\s+developer\b/g, "frontend developer");
+}
+const norm = (s: string) => canonWords(s.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").trim());
 const tokens = (s: string) => new Set(norm(s).split(" ").filter((t) => t && !STOPWORDS.has(t)));
 const list = (items: string[], max = 3) => (items.length > max ? `${items.slice(0, max).join(", ")} and ${items.length - max} more` : items.join(", "));
 
@@ -213,7 +224,8 @@ export function toMatchProfile(profile: Record<string, unknown> | null, skills: 
   const b = (k: string) => (typeof p[k] === "boolean" ? (p[k] as boolean) : null);
   return {
     skills,
-    preferredTitles: arr("preferred_titles"),
+    // Target titles plus the roles in their headline, without repeats.
+    preferredTitles: [...new Map([...arr("preferred_titles"), ...rolesFromHeadline(s("headline"))].map((t) => [norm(t), t.trim()] as const)).values()].filter(Boolean),
     yearsExperience: num("years_experience"),
     careerLevel: s("career_level"),
     arrangements: arr("preferred_arrangements"),
@@ -228,3 +240,60 @@ export function toMatchProfile(profile: Record<string, unknown> | null, skills: 
     needsSponsorship: b("needs_sponsorship"),
   };
 }
+
+
+/** Role words too general to show two jobs are the same kind of work on their own. */
+const GENERIC_ROLE = new Set(["developer", "manager", "specialist", "consultant", "assistant", "officer", "executive", "associate", "analyst", "designer", "coordinator", "worker", "staff", "expert", "professional", "freelance", "freelancer", "contractor", "web"]);
+const ROLE_WORD = /\b(developer|engineer|designer|manager|analyst|consultant|specialist|writer|marketer|strategist|assistant|officer|coordinator|administrator|accountant|nurse|teacher|recruiter|architect|editor|producer|photographer|videographer|artist|scientist|technician|executive|lead|director|agent|advisor|adviser|tester|programmer|dev|creator)s?\b/i;
+
+/**
+ * The roles someone has said they want: their target job titles, plus the
+ * roles in their headline ("Front end developer & WordPress developer").
+ */
+export function rolesFromHeadline(headline: string | null | undefined): string[] {
+  if (!headline) return [];
+  return headline
+    .split(/\s*(?:[,|/&+•·;]|\band\b| - | – )\s*/i)
+    .map((p) => p.replace(/^(?:(?:i am|i'm|a|an|experienced|freelance)\s+)+/i, "").trim())
+    .filter((p) => p.length >= 3 && p.length <= 60 && p.split(/\s+/).length <= 5 && ROLE_WORD.test(p));
+}
+
+/**
+ * Whether a listing is the kind of work this person is after: its title
+ * shares a specific word with one of their roles ("frontend", "wordpress"),
+ * or names one of their skills ("React Developer"). A job that only shares
+ * "developer" or "manager" doesn't count. With no roles or skills, every
+ * listing counts.
+ */
+export function isRelevant(profile: Pick<MatchProfile, "preferredTitles" | "skills">, title: string): boolean {
+  const roles = profile.preferredTitles;
+  if (!roles.length && !profile.skills.length) return true;
+  const jobWords = tokens(title);
+  for (const role of roles) {
+    const words = [...tokens(role)];
+    const specific = words.filter((w) => !GENERIC_ROLE.has(w));
+    const need = specific.length ? specific : words;
+    if (need.some((w) => jobWords.has(w))) return true;
+  }
+  const t = ` ${norm(title)} `;
+  return profile.skills.some((sk) => {
+    const k = norm(sk);
+    return k.length >= 2 && !GENERIC_ROLE.has(k) && t.includes(` ${k} `);
+  });
+}
+
+/** The ways a role is usually written: "front end developer" also finds "Frontend Engineer". */
+export function roleSpellings(role: string): string[] {
+  const r = role.toLowerCase().replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  const out = new Set([r]);
+  for (const [a, b] of [["front end", "frontend"], ["back end", "backend"], ["full stack", "fullstack"]] as const) {
+    if (r.includes(a)) out.add(r.replace(a, b));
+    if (r.includes(b)) out.add(r.replace(b, a));
+  }
+  for (const v of [...out]) {
+    if (/\bdeveloper\b/.test(v)) out.add(v.replace(/\bdeveloper\b/, "engineer"));
+    if (/\bengineer\b/.test(v)) out.add(v.replace(/\bengineer\b/, "developer"));
+  }
+  return [...out].slice(0, 6);
+}
+

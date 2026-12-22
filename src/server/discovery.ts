@@ -3,7 +3,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
-import { scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
+import { isRelevant, roleSpellings, scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
   id: string;
@@ -102,8 +102,10 @@ export async function searchOpportunities(userId: string, params: DiscoverParams
 
   const byMatch = effectiveSort(params) === "match";
   if (byMatch) {
+    // The kind of work they're after first, then by score.
+    const rel = new Map(scored.map((r) => [r.id, isRelevant(profile, r.title)]));
     scored = scored
-      .sort((a, b) => (b.match.score ?? -1) - (a.match.score ?? -1))
+      .sort((a, b) => Number(rel.get(b.id)) - Number(rel.get(a.id)) || (b.match.score ?? -1) - (a.match.score ?? -1))
       .slice((params.page - 1) * PAGE_SIZE, params.page * PAGE_SIZE);
   }
 
@@ -166,10 +168,10 @@ async function newestListings(q: string): Promise<SearchRow[]> {
  */
 export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles" | "skills">): string | null {
   const clean = (t: string) => t.replace(/["'()<>:&|!\\-]/g, " ").replace(/\s+/g, " ").trim();
-  const terms = [...profile.preferredTitles.slice(0, 5), ...profile.skills.slice(0, 8)]
+  const terms = [...profile.preferredTitles.slice(0, 6).flatMap(roleSpellings), ...profile.skills.slice(0, 8)]
     .map(clean)
     .filter((t) => t.length >= 2 && t.length <= 60);
-  const unique = [...new Set(terms.map((t) => t.toLowerCase()))];
+  const unique = [...new Set(terms.map((t) => t.toLowerCase()))].slice(0, 30);
   if (!unique.length) return null;
   return unique.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" or ");
 }
@@ -179,7 +181,7 @@ export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles"
  * mention the person's target roles or skills (any age, still open), plus the
  * newest month, each scored against their whole profile.
  */
-export async function bestMatches(userId: string, limit = 12): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean }> {
+export async function bestMatches(userId: string, limit = 12): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[] }> {
   const supabase = await createClient();
   const profile = await loadMatchProfile(userId);
   const query = profileSearchQuery(profile);
@@ -197,9 +199,12 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
     .filter((r) => !seen.has(r.id) && seen.add(r.id));
 
   const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
+  // Only the kind of work they're after: a job that just shares "developer"
+  // or scores low on everything is never someone's best match.
   const ranked = pool
+    .filter((r) => isRelevant(profile, r.title))
     .map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }))
-    .filter((r) => r.match.score !== null)
+    .filter((r) => r.match.score !== null && r.match.score >= MIN_BEST_SCORE)
     .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
 
   // Before showing the top ones, check again any whose proof is older than
@@ -225,7 +230,10 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
     const savedIds = new Set((saved ?? []).map((s) => s.opportunity_id as string));
     rows = rows.map((r) => ({ ...r, saved: savedIds.has(r.id) }));
   }
-  return { rows: rows as ScoredRow[], profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0 };
+  return { rows: rows as ScoredRow[], profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0, roles: profile.preferredTitles };
 }
+
+/** Below this, a job isn't shown as a match on Home even if it's the right kind of role. */
+export const MIN_BEST_SCORE = 45;
 
 const parseBestParams = (): DiscoverParams => parseDiscoverParams({ sort: "newest" });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Compass, Search, ArrowRight } from "lucide-react";
 import { SaveButton } from "@/components/discover/save-button";
+import { SearchingRefresh } from "./searching-refresh";
 import { payFor } from "@/components/discover/opportunity-card";
 import { CountUp } from "@/components/motion/count-up";
 import { LocalTime } from "@/components/motion/local-time";
@@ -18,6 +19,10 @@ export type HomeData = {
   counts: { saved: number; active: number; interviews: number; offers: number };
   reminders: { id: string; title: string; due_at: string }[];
   completion: { percent: number; missing: { key: string; label: string }[] };
+  /** The roles they're after (target titles and headline). */
+  roles?: string[];
+  /** True while a fresh search of the job sites runs for them. */
+  searching?: boolean;
 };
 
 const TINTS = [
@@ -27,6 +32,11 @@ const TINTS = [
   "bg-sun text-sun-ink",
 ];
 
+
+function joinRoles(roles: string[]): string {
+  const r = roles.slice(0, 2);
+  return r.length === 2 ? `${r[0]} and ${r[1]}` : r[0]!;
+}
 
 function JobInitial({ name, i, className }: { name: string | null; i: number; className?: string }) {
   return (
@@ -151,6 +161,25 @@ export function HomeView({ data, below }: { data: HomeData; below?: ReactNode })
                   See it and apply
                 </Link>
                 <SaveButton opportunityId={best.id} initialSaved={best.saved} withLabel />
+              </div>
+            </div>
+          ) : data.roles?.length ? (
+            <div className="relative flex h-full flex-col justify-center gap-3">
+              <p id="best-match" className="inline-flex w-fit items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">
+                ★ Best match today
+              </p>
+              <h2 className="text-base font-black sm:text-xl">Finding {joinRoles(data.roles)} jobs for you</h2>
+              <p className="text-sm text-ink-soft">
+                {data.searching
+                  ? "We're searching the job sites for your roles now and checking each job is still open. Your best match will appear here in a minute or two."
+                  : "There's no open job that fits your roles right now. We search the job sites for you every day, so check back soon."}
+              </p>
+              {data.searching ? <SearchingRefresh /> : null}
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/discover?q=${encodeURIComponent(data.roles[0]!)}`} className={buttonVariants()}>
+                  <Compass aria-hidden /> Search Discover
+                </Link>
+                <Link href="/profile" className={buttonVariants({ variant: "secondary" })}>Edit my roles</Link>
               </div>
             </div>
           ) : (
