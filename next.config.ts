@@ -10,6 +10,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Link-preview images read the Nunito font files at run time.
+  outputFileTracingIncludes: { "/opengraph-image": ["./src/assets/fonts/*"], "/jobs/[id]/opengraph-image": ["./src/assets/fonts/*"] },
   // Don't echo server action arguments (passwords, personal data) into the dev terminal.
   logging: { serverFunctions: false },
   // Photos and documents are uploaded through server actions (limits enforced again in code).

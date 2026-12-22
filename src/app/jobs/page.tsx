@@ -17,9 +17,14 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   const title = q ? `${q} jobs${inPlace}` : where === "remote" ? "Open remote jobs" : place ? `Open jobs in ${place}` : "Open jobs";
   return {
     title,
-    description: "Search jobs, freelance work and internships that are checked open, in Nigeria, across Africa, the UK and remote.",
-    // Only the plain list is for search engines; every search would be a near copy.
-    robots: q || where ? { index: false, follow: true } : undefined,
+    description: place && where !== "remote"
+      ? `Open jobs, freelance work and internships in ${place}, each one checked still open in the last few days. Free to search.`
+      : where === "remote"
+        ? "Remote jobs and freelance work, each one checked still open in the last few days, including roles open to people in Nigeria and across Africa. Free to search."
+        : "Search jobs, freelance work and internships that are checked open, in Nigeria, across Africa, the UK and remote.",
+    // The plain list and each place's list are for search engines; typed searches would be near copies.
+    robots: q ? { index: false, follow: true } : undefined,
+    alternates: { canonical: where ? `/jobs?where=${where}` : "/jobs" },
   };
 }
 
@@ -52,7 +57,9 @@ export default async function PublicJobsPage({ searchParams }: { searchParams: P
       </header>
 
       <main className="mx-auto max-w-4xl px-4 pb-16 sm:px-6">
-        <h1 className="text-2xl font-black sm:text-3xl">Find open jobs</h1>
+        <h1 className="text-2xl font-black sm:text-3xl">
+          {where === "remote" ? "Open remote jobs" : where ? `Open jobs in ${PLACES[where].label}` : "Find open jobs"}
+        </h1>
         <p className="mt-1 text-sm text-ink-soft">Every job here was checked open in the last few days.</p>
 
         <form action="/jobs" className="mt-5 flex gap-2">

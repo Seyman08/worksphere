@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export type PublicListing = {
@@ -40,7 +41,19 @@ export function parsePublicSearch(sp: Record<string, string | string[] | undefin
 }
 
 /** Open, public jobs only: the search itself hides personal listings and anything not proven open. */
-export async function searchPublicJobs({ q, where, page }: ReturnType<typeof parsePublicSearch>) {
+export async function searchPublicJobs(params: ReturnType<typeof parsePublicSearch>) {
+  // The plain lists (no search words) are the same for everyone: keep them for 10 minutes.
+  if (!params.q) return cachedPlaceList(params.where ?? "all", params.page);
+  return runPublicSearch(params);
+}
+
+const cachedPlaceList = unstable_cache(
+  (where: string, page: number) => runPublicSearch({ q: "", where: where === "all" ? null : (where as PlaceKey), page }),
+  ["public-jobs-list"],
+  { revalidate: 600 },
+);
+
+async function runPublicSearch({ q, where, page }: ReturnType<typeof parsePublicSearch>) {
   const place = where ? PLACES[where] : null;
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("search_opportunities", {
