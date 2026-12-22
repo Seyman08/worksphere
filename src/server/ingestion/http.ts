@@ -24,7 +24,7 @@ export function createFetchJson(opts: { timeoutMs?: number; retries?: number; mi
           method: init.method ?? "GET",
           body: init.body === undefined ? undefined : JSON.stringify(init.body),
           headers: {
-            Accept: "application/json",
+            Accept: init.text ? "application/xml, text/xml, */*" : "application/json",
             "User-Agent": USER_AGENT,
             ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
             ...init.headers,
@@ -40,7 +40,7 @@ export function createFetchJson(opts: { timeoutMs?: number; retries?: number; mi
         throw new Error(`Request failed for ${new URL(url).host}: ${(error as Error).message}`);
       }
 
-      if (res.ok) return res.json();
+      if (res.ok) return init.text ? res.text() : res.json();
 
       const retryable = res.status === 429 || res.status >= 500;
       if (retryable && attempt < retries) {

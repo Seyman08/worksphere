@@ -7,6 +7,9 @@ const LISTS: Record<string, { field: string; max: number }> = {
   ashby: { field: "boards", max: 500 },
   workable: { field: "accounts", max: 700 },
   smartrecruiters: { field: "companies", max: 150 },
+  recruitee: { field: "companies", max: 500 },
+  personio: { field: "companies", max: 500 },
+  breezy: { field: "companies", max: 500 },
 };
 
 /**

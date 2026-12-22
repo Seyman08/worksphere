@@ -9,8 +9,8 @@ import { notifyCompanyFollowers } from "@/server/companies/notify";
 
 export const dynamic = "force-dynamic";
 
-const BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workable"];
-const FEED_SOURCES = ["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "himalayas"];
+const BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "personio", "breezy"];
+const FEED_SOURCES = ["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "himalayas", "usajobs"];
 export const maxDuration = 300;
 
 function authorised(request: NextRequest): boolean {

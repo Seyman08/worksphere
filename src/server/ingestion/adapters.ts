@@ -2,6 +2,7 @@ import { z } from "zod";
 import { httpUrlOrNull, isoOrNull, periodFromText, positiveOrNull } from "./normalise";
 import { adzuna, arbeitnow, arbeitnowUk, jooble, reed, remotive } from "./adapters-boards";
 import { himalayas, workable } from "./adapters-more";
+import { breezy, personio, recruitee, usajobs } from "./adapters-ats";
 import { eachLimit } from "./concurrency";
 import type { FetchJson, ParsedListing, SourceAdapter } from "./types";
 
@@ -448,6 +449,10 @@ export const ADAPTERS: Record<string, SourceAdapter> = {
   smartrecruiters: smartRecruiters,
   workable,
   himalayas,
+  recruitee,
+  personio,
+  breezy,
+  usajobs,
 };
 
 export type { FetchJson };

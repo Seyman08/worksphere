@@ -91,7 +91,8 @@ export type IngestItem = {
   skills: string[];
 };
 
-export type FetchJson = (url: string, init?: { method?: "GET" | "POST"; body?: unknown; headers?: Record<string, string> }) => Promise<unknown>;
+/** `text: true` returns the body as text (for XML feeds) instead of parsed JSON. */
+export type FetchJson = (url: string, init?: { method?: "GET" | "POST"; body?: unknown; headers?: Record<string, string>; text?: boolean }) => Promise<unknown>;
 
 export type SourceAdapter = {
   key: string;

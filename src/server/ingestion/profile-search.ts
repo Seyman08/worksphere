@@ -8,7 +8,7 @@ import { toIngestItem } from "./transform";
 import type { FetchJson, IngestItem } from "./types";
 
 /** Job search APIs that take search words: asked directly for people's own roles. */
-export const SEARCH_SOURCES = ["reed", "adzuna", "jooble", "himalayas"];
+export const SEARCH_SOURCES = ["reed", "adzuna", "jooble", "himalayas", "usajobs"];
 const ADZUNA_COUNTRIES = new Set(["gb", "us", "ca", "au", "de", "fr", "nl", "in", "sg", "za", "nz", "pl", "it", "es", "br", "mx", "at", "be", "ch"]);
 
 function countryName(code: string | null): string | null {
