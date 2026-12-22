@@ -11,6 +11,8 @@ export const metadata: Metadata = { title: "Set up your workspace" };
 
 // Always check the signed-in user per request; never serve a cached shell.
 export const dynamic = "force-dynamic";
+// Room for reading a CV with AI.
+export const maxDuration = 60;
 
 export default async function OnboardingPage() {
   if (!isSupabaseConfigured()) return <SetupRequired />;
@@ -27,11 +29,11 @@ export default async function OnboardingPage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-10">
       <Logo />
-      <div className="mt-8 rounded-2xl border border-line bg-surface p-6 sm:p-8">
-        <h1 className="text-xl font-semibold">Let&apos;s set up your workspace</h1>
+      <div className="mt-8 rounded-3xl bg-surface p-5 sm:p-8">
+        <h1 className="text-xl font-black sm:text-2xl">Let&apos;s set up your workspace</h1>
         <p className="mt-1 text-sm text-ink-soft">
-          A few basics so we can show relevant work. You can change all of this later, and you&apos;ll still see every type
-          of opportunity.
+          Start with your CV and we&apos;ll fill in the rest, so your first matches are ready straight away. You can change
+          everything later.
         </p>
         <OnboardingForm
           defaults={{

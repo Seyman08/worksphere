@@ -15,13 +15,19 @@ import {
   type OnboardingFormValues,
   type OnboardingInput,
 } from "@/lib/validation/onboarding";
+import { importCv } from "@/server/cv-import/actions";
+import type { CvProfile } from "@/server/cv-import/parse";
 import { completeOnboarding } from "./actions";
+import { CvStep } from "./cv-step";
 
 const ARRANGEMENT_LABELS = { remote: "Remote", hybrid: "Hybrid", on_site: "On-site" } as const;
 
 export function OnboardingForm({ defaults }: { defaults: Partial<OnboardingFormValues> }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // What we read from their CV (added to the profile when they continue).
+  const [cv, setCv] = useState<CvProfile | null>(null);
+  const [addCv, setAddCv] = useState(true);
   const form = useForm<OnboardingFormValues, unknown, OnboardingInput>({
     resolver: zodResolver(onboardingSchema),
     defaultValues: { arrangements: [], preferredTitles: "", ...defaults },
@@ -31,6 +37,11 @@ export function OnboardingForm({ defaults }: { defaults: Partial<OnboardingFormV
   const onSubmit = form.handleSubmit(() => {
     setServerError(null);
     startTransition(async () => {
+      // Add what was read from their CV first (skills, jobs, education).
+      if (cv && addCv) {
+        const imported = await importCv({ ...cv, preferred_titles: [], headline: null, overwrite: false });
+        if (!imported.ok) return setServerError(imported.message);
+      }
       // Send the raw form values; the server validates and transforms them again.
       const r = await completeOnboarding(form.getValues());
       if (r && !r.ok) setServerError(r.error);
@@ -40,6 +51,18 @@ export function OnboardingForm({ defaults }: { defaults: Partial<OnboardingFormV
   return (
     <form onSubmit={onSubmit} className="mt-6 space-y-6" noValidate>
       {serverError ? <Alert tone="error">{serverError}</Alert> : null}
+
+      <CvStep
+        found={cv}
+        add={addCv}
+        onAdd={setAddCv}
+        onRead={(profile) => {
+          setCv(profile);
+          // Fill in what the CV says, without replacing anything typed already.
+          if (!form.getValues("headline") && profile.headline) form.setValue("headline", profile.headline);
+          if (!form.getValues("preferredTitles") && profile.preferred_titles.length) form.setValue("preferredTitles", profile.preferred_titles.join(", "));
+        }}
+      />
 
       <Field id="fullName" label="Your name" error={errors.fullName?.message}>
         <Input id="fullName" autoComplete="name" {...form.register("fullName")} />
@@ -118,8 +141,8 @@ export function OnboardingForm({ defaults }: { defaults: Partial<OnboardingFormV
         </div>
       </fieldset>
 
-      <Button type="submit" className="w-full sm:w-auto" loading={pending}>
-        Continue to my workspace
+      <Button type="submit" size="lg" className="w-full sm:w-auto" loading={pending}>
+        {cv && addCv ? "Save and see my matches" : "Continue to my workspace"}
       </Button>
     </form>
   );

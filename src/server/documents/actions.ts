@@ -98,6 +98,8 @@ export async function uploadDocument(formData: FormData): Promise<ActionResult> 
     return fail(stored.error);
   }
   revalidatePath("/documents");
+  // Sign-up saves the CV in the background and stays on its own page.
+  if (formData.get("stay") === "1") return { ok: true, message: "Saved to your documents." };
   redirect(`/documents/${doc.id}?uploaded=1${stored.extraction === "ok" ? "" : `&extraction=${stored.extraction}`}`);
 }
 
