@@ -59,8 +59,14 @@ export async function GET(request: NextRequest) {
     const step = request.nextUrl.searchParams.get("step");
     if (step === "prepare") {
       await closeAbandonedRuns().catch(() => null);
+      // Keep the database small: old closed jobs nobody used, and old logs.
+      const pruned = await withJobLog("prune_old_data", async () => {
+        const { data, error } = await createAdminClient().rpc("prune_old_data", { p_limit: 5000 });
+        if (error) throw new Error(error.message);
+        return data;
+      }).catch(() => null);
       const boards = await withJobLog("discover_boards", () => discoverCompanyBoards(createAdminClient())).catch(() => null);
-      return NextResponse.json({ ok: true, boards });
+      return NextResponse.json({ ok: true, pruned, boards });
     }
     if (step === "notify") {
       // New listings are in: tell people whose alerts match.

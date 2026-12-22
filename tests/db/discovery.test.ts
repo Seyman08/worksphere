@@ -56,12 +56,12 @@ describe("sources", () => {
 });
 
 describe("ingest_batch", () => {
-  it("creates listings with details, skills and the original payload", async () => {
+  it("creates listings with details and skills, without keeping the source's whole reply", async () => {
     const counts = await ingest("remoteok", await items("remoteok", fx.remoteOkResponse));
     expect(counts).toEqual({ created: 2, updated: 0, unchanged: 0, duplicates: 0 });
     const r = await db.query<{ title: string; salary_max: string; skills: number; raw: number }>(
       `select o.title, e.salary_max::text, (select count(*)::int from public.opportunity_skills s where s.opportunity_id = o.id) as skills,
-              (select count(*)::int from public.opportunity_source_records r where r.opportunity_id = o.id and r.raw_payload ? 'position') as raw
+              (select count(*)::int from public.opportunity_source_records r where r.opportunity_id = o.id and r.raw_payload = '{}'::jsonb) as raw
        from public.opportunities o join public.employment_details e on e.opportunity_id = o.id where o.title = 'Senior React Developer'`,
     );
     expect(r.rows[0]).toMatchObject({ salary_max: "120000.00", raw: 1 });

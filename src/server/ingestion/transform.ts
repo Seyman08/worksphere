@@ -100,7 +100,9 @@ export function toIngestItem(listing: ParsedListing): IngestItem | null {
     external_url: listing.externalUrl,
     // Hash the normalised result, so cosmetic changes in the source don't count as updates.
     content_hash: contentHash({ opportunity, employment, contract, internship, skills }),
-    raw: listing.raw,
+    // The source's whole original reply isn't kept: it doubled the database size
+    // (every description twice) and nothing reads it. The cleaned job is saved instead.
+    raw: {},
     opportunity,
     employment,
     contract,
