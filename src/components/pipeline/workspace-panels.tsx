@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/motion/local-time";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, Pencil, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { localToIso } from "@/components/forms/field-config";
@@ -27,7 +28,6 @@ function useRun() {
   return { msg, pending, run, setMsg };
 }
 
-const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 export function StatusControl({ id, kind, status }: { id: string; kind: PipelineKind; status: string }) {
   const { msg, pending, run } = useRun();
@@ -133,7 +133,7 @@ export function Interviews({ id, kind, interviews }: { id: string; kind: Pipelin
               <CalendarClock className="mt-0.5 size-4 shrink-0 text-warning-900" aria-hidden />
               <div>
                 <p className="font-medium">
-                  {iv.kind} · {fmt(iv.at)}
+                  {iv.kind} · <LocalTime iso={iv.at} />
                 </p>
                 {iv.location ? <p className="text-ink-soft">{iv.location}</p> : null}
                 {iv.notes ? <p className="whitespace-pre-line text-ink-soft">{iv.notes}</p> : null}
@@ -214,7 +214,7 @@ export function Communications({ id, items }: { id: string; items: Comm[] }) {
               </Button>
             </div>
             <p className="text-xs text-ink-faint">
-              {c.direction === "inbound" ? "From" : "To"} {c.counterpart_name ?? c.counterpart_email ?? "contact"} · {c.channel} · {fmt(c.occurred_at)}
+              {c.direction === "inbound" ? "From" : "To"} {c.counterpart_name ?? c.counterpart_email ?? "contact"} · {c.channel} · <LocalTime iso={c.occurred_at} />
             </p>
             {c.body ? <p className="mt-2 whitespace-pre-line text-ink-soft">{c.body}</p> : null}
           </li>

@@ -87,10 +87,10 @@ export function MobileNav() {
               aria-label="Menu"
             >
               <div
-                className="absolute inset-0 bg-black/50"
+                className="absolute inset-0 animate-fade-in bg-black/50"
                 onClick={() => setOpen(false)}
               />
-              <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85%] flex-col overflow-y-auto border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl">
+              <div className="absolute inset-y-0 left-0 flex w-72 animate-drawer-in max-w-[85%] flex-col overflow-y-auto border-r border-line bg-surface px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] shadow-xl">
                 <div className="mb-6 flex items-center justify-between px-2">
                   <Logo href="/overview" />
                   <button

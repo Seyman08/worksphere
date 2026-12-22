@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { WithdrawButton } from "@/components/hiring/applicant-controls";
 import { MessageThread } from "@/components/hiring/message-thread";
+import { Celebrate } from "@/components/motion/celebrate";
 import { Pill } from "@/components/hiring/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/form-controls";
@@ -49,7 +50,8 @@ export default async function DirectApplicationPage({ params, searchParams }: { 
         actions={app.withdrawn_at ? <Pill>Withdrawn</Pill> : <Pill tone={app.stage === "hired" ? "success" : app.stage === "rejected" ? "muted" : "brand"}>{STAGE_FOR_APPLICANT[app.stage as Stage]}</Pill>}
       />
       <div className="space-y-6">
-        {sent ? <Alert tone="success">Application sent. It&apos;s also in your tracker, and we&apos;ll tell you when {company} replies.</Alert> : null}
+        {sent ? <Celebrate /> : null}
+        {sent ? <Alert tone="success" className="animate-pop-in">Application sent. It&apos;s also in your tracker, and we&apos;ll tell you when {company} replies.</Alert> : null}
 
         {!app.withdrawn_at && app.stage !== "rejected" ? (
           <Card>

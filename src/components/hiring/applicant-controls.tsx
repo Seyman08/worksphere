@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { STAGES, STAGE_KEYS } from "@/lib/hiring";
 import { addNote, rateApplication, setStage, withdrawApplication } from "@/server/hiring/actions";
+import { burstConfetti } from "@/components/motion/celebrate";
 import { Msg, useRun } from "./use-run";
 
 export function StagePicker({ appId, stage, disabled }: { appId: string; stage: string; disabled: boolean }) {
@@ -18,9 +19,9 @@ export function StagePicker({ appId, stage, disabled }: { appId: string; stage: 
             type="button"
             disabled={disabled || pending}
             aria-pressed={s === stage}
-            onClick={() => run(() => setStage(appId, s))}
-            className={`rounded-full border px-3 py-1 text-sm transition-colors disabled:opacity-50 ${
-              s === stage ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-surface hover:bg-muted"
+            onClick={() => run(() => setStage(appId, s), () => s === "hired" && burstConfetti())}
+            className={`rounded-full border px-3 py-1 text-sm transition-[color,background-color,border-color,transform] duration-200 active:scale-95 disabled:opacity-50 ${
+              s === stage ? "animate-pop border-brand-600 bg-brand-600 text-white" : "border-line bg-surface hover:bg-muted"
             }`}
           >
             {STAGES[s]}
@@ -35,15 +36,16 @@ export function StagePicker({ appId, stage, disabled }: { appId: string; stage: 
 
 export function RatingPicker({ appId, rating }: { appId: string; rating: number | null }) {
   const [value, setValue] = useState(rating);
+  const [touched, setTouched] = useState(false);
   const { msg, pending, run } = useRun();
   return (
     <div className="space-y-1">
       <div role="group" aria-label="Your rating (only you see this)" className="flex items-center gap-0.5">
         {[1, 2, 3, 4, 5].map((n) => (
           <button key={n} type="button" disabled={pending} aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={value === n}
-            onClick={() => { const next = value === n ? null : n; setValue(next); run(() => rateApplication(appId, next)); }}
-            className="rounded p-0.5 hover:bg-muted">
-            <Star className={`size-5 ${value !== null && n <= value ? "fill-amber-400 text-amber-400" : "text-ink-faint"}`} aria-hidden />
+            onClick={() => { const next = value === n ? null : n; setValue(next); setTouched(true); run(() => rateApplication(appId, next)); }}
+            className="rounded p-0.5 transition-transform duration-150 hover:scale-110 hover:bg-muted active:scale-90">
+            <Star key={`${n}-${value !== null && n <= value}`} className={`size-5 ${value !== null && n <= value ? `${touched ? "animate-pop " : ""}fill-amber-400 text-amber-400` : "text-ink-faint"}`} style={{ animationDelay: `${(n - 1) * 40}ms` }} aria-hidden />
           </button>
         ))}
       </div>

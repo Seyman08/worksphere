@@ -104,9 +104,9 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
 function ResultsSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading opportunities">
-      <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+      <div className="skeleton h-5 w-40 rounded" />
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="h-32 animate-pulse rounded-xl bg-muted" />
+        <div key={i} className="skeleton h-32 rounded-xl" />
       ))}
     </div>
   );
@@ -184,8 +184,11 @@ async function DiscoverResults({
                   to get match scores.
                 </Alert>
               ) : null}
-              {result.rows.map((row) => (
-                <OpportunityCard key={row.id} row={row} />
+              {result.rows.map((row, i) => (
+                // Results flow in one after another after a search.
+                <div key={row.id} className="animate-rise-in" style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}>
+                  <OpportunityCard row={row} />
+                </div>
               ))}
               {result.pageCount > 1 ? (
                 <nav aria-label="Pagination" className="flex items-center justify-between pt-2 text-sm">

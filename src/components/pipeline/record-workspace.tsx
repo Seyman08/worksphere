@@ -1,3 +1,4 @@
+import { LocalTime } from "@/components/motion/local-time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Bell, ExternalLink, History, Paperclip, Sparkles } from "lucide-react";
@@ -19,7 +20,6 @@ import { loadReminders } from "@/server/reminders/queries";
 import { StatusBadge } from "./status-badge";
 import { AddEventForm, Communications, DeleteRecordButton, EditPanel, Interviews, StatusControl } from "./workspace-panels";
 
-const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 export async function RecordWorkspace({ kind, params, searchParams }: { kind: PipelineKind; params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
   const user = await requireOnboardedUser();
@@ -61,12 +61,12 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
     return c ? [{ versionId: c.id, version: c.version_number, name: row.name as string, kind: row.kind as string }] : [];
   });
 
-  const facts: [string, string | null][] =
+  const facts: [string, React.ReactNode][] =
     kind === "employment"
       ? [
           ["Employer", r.organisation_name],
           ["Applied", r.applied_at ? formatDate(r.applied_at) : null],
-          ["Follow up", r.follow_up_at ? fmt(r.follow_up_at) : null],
+          ["Follow up", r.follow_up_at ? <LocalTime iso={r.follow_up_at} /> : null],
           ["Salary expectation", formatPay(r.salary_expectation, null, r.salary_currency)],
           ["Contact", [r.contact_name, r.contact_email].filter(Boolean).join(" · ") || null],
           ["Outcome", r.outcome],
@@ -77,7 +77,7 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
           ["Your quote", formatPay(r.proposed_budget, null, r.budget_currency, r.payment_model === "hourly" ? "hour" : null)],
           ["Duration", r.estimated_duration],
           ["Proposal sent", r.proposal_submitted_at ? formatDate(r.proposal_submitted_at) : null],
-          ["Follow up", r.follow_up_at ? fmt(r.follow_up_at) : null],
+          ["Follow up", r.follow_up_at ? <LocalTime iso={r.follow_up_at} /> : null],
           ["Contact", [r.contact_name, r.contact_email].filter(Boolean).join(" · ") || null],
           ["Revenue received", formatPay(r.actual_revenue, null, r.budget_currency)],
           ["Outcome", r.outcome],
@@ -247,7 +247,7 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
                     </p>
                     {e.detail ? <p className="whitespace-pre-line text-ink-soft">{e.detail}</p> : null}
                     <p className="text-xs text-ink-faint">
-                      {fmt(e.occurred_at)}
+                      <LocalTime iso={e.occurred_at} />
                       {e.origin === "system" ? " · automatic" : ""}
                     </p>
                   </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/motion/local-time";
 import Link from "next/link";
 import { AlarmClock, Check, RotateCcw, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
@@ -19,7 +20,6 @@ export type ReminderView = {
   link: { href: string; label: string } | null;
 };
 
-const fmt = (iso: string) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 function snoozeTimes() {
   const now = new Date();
@@ -63,7 +63,7 @@ export function ReminderItem({ r }: { r: ReminderView }) {
       <div className="min-w-0 flex-1 text-sm">
         <p className={cn("font-medium", r.done && "text-ink-faint line-through")}>{r.title}</p>
         <p className="text-xs text-ink-faint">
-          <span className={r.overdue && !r.done ? "font-medium text-danger-600" : undefined}>{fmt(r.due)}</span> · {r.kindLabel}
+          <span className={r.overdue && !r.done ? "font-medium text-danger-600" : undefined}><LocalTime iso={r.due} style="short" /></span> · {r.kindLabel}
           {r.origin === "auto" ? " · from a date you entered" : ""}
           {r.link ? (
             <>

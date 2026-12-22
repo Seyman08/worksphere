@@ -24,7 +24,7 @@ export function useRun() {
 export function Msg({ msg }: { msg: { ok: boolean; text: string } | null }) {
   if (!msg) return null;
   return (
-    <p role={msg.ok ? "status" : "alert"} className={`text-sm ${msg.ok ? "text-success-600" : "text-danger-600"}`}>
+    <p key={msg.text} role={msg.ok ? "status" : "alert"} className={`animate-pop-in text-sm ${msg.ok ? "text-success-600" : "text-danger-600"}`}>
       {msg.text}
     </p>
   );

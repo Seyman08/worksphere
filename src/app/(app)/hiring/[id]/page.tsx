@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Star } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
+import { Celebrate } from "@/components/motion/celebrate";
 import { ClosePost, DeleteDraft, PayToPublish, SubmitForReview } from "@/components/hiring/post-actions";
 import { PostForm } from "@/components/hiring/post-form";
 import { Pill, PostStatusBadge } from "@/components/hiring/status-badge";
@@ -61,7 +62,7 @@ export default async function PostPage({ params, searchParams }: { params: Promi
       <PageHeader title={post.title} description={post.company_name} actions={<PostStatusBadge status={post.status} />} />
 
       <div className="space-y-6">
-        {sp.paid && post.status === "live" ? <Alert tone="success">Payment received. Your post is live.</Alert> : null}
+        {sp.paid && post.status === "live" ? <><Celebrate /><Alert tone="success" className="animate-pop-in">Payment received. Your post is live.</Alert></> : null}
         {sp.paid && post.status !== "live" ? <Alert tone="info">We&apos;re confirming your payment. Refresh in a minute.</Alert> : null}
         {sp.cancelled ? <Alert tone="info">Payment cancelled. Nothing was charged.</Alert> : null}
 

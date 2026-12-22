@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/motion/local-time";
 import { useRouter } from "next/navigation";
 import { CheckCheck, X } from "lucide-react";
 import { useTransition } from "react";
@@ -30,7 +31,7 @@ export function NotificationItem({ n }: { n: N }) {
         <span className={cn("block", unread && "font-semibold")}>{n.title}</span>
         {n.body ? <span className="block text-ink-soft">{n.body}</span> : null}
         <span className="block text-xs text-ink-faint">
-          {new Date(n.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+          <LocalTime iso={n.created_at} />
           {unread ? <span className="sr-only"> (unread)</span> : null}
         </span>
       </button>

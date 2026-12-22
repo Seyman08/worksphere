@@ -1,6 +1,51 @@
 @import "tailwindcss";
 
 @theme {
+  /* Motion: one spring for things that appear, one soft ease for the rest. */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise-in: rise-in 320ms var(--ease-soft) both;
+  --animate-pop-in: pop-in 360ms var(--ease-spring) both;
+  --animate-pop: pop 380ms var(--ease-spring);
+  --animate-wiggle: wiggle 700ms ease-in-out 400ms 1;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-drawer-in: drawer-in 280ms var(--ease-soft) both;
+  --animate-fade-in: fade-in 200ms ease-out both;
+
+  @keyframes rise-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.9) translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.28); }
+    100% { transform: scale(1); }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(0); }
+    15% { transform: rotate(14deg); }
+    30% { transform: rotate(-12deg); }
+    45% { transform: rotate(8deg); }
+    60% { transform: rotate(-5deg); }
+    75% { transform: rotate(2deg); }
+  }
+  @keyframes shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+  @keyframes drawer-in {
+    from { transform: translateX(-100%); }
+    to { transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
   --color-canvas: #f7f7f5;
@@ -80,5 +125,26 @@
   }
   body {
     @apply bg-canvas font-sans text-ink antialiased;
+  }
+}
+
+@layer utilities {
+  /* Loading placeholder: a soft light sweeping across. */
+  .skeleton {
+    background-color: var(--color-muted);
+    background-image: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--color-surface) 70%, transparent) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+  }
+}
+
+/* People who ask their device for less motion get (almost) none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

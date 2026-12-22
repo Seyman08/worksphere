@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalTime } from "@/components/motion/local-time";
 import { AlertTriangle, Check, Copy, FileDown, Sparkles, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -214,7 +215,7 @@ export function DraftReview({ gen, profileSkills = [] }: { gen: Generation; prof
           </span>
         </p>
         <span className="text-xs text-ink-faint">
-          {new Date(gen.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · {gen.model}
+          <LocalTime iso={gen.created_at} /> · {gen.model}
         </span>
       </header>
 

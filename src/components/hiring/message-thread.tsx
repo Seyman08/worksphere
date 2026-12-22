@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocalTime } from "@/components/motion/local-time";
 import { Button } from "@/components/ui/button";
 import { sendMessage } from "@/server/hiring/actions";
 import { Msg, useRun } from "./use-run";
@@ -14,11 +15,12 @@ export function MessageThread({ appId, messages, placeholder }: { appId: string;
     <div className="space-y-4">
       {messages.length ? (
         <ol className="space-y-3" aria-label="Messages">
-          {messages.map((m) => (
-            <li key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm ${m.mine ? "bg-brand-600 text-white" : "bg-muted text-ink"}`}>
+          {messages.map((m, i) => (
+            // The newest message bubbles in; older ones just sit there.
+            <li key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"} ${i === messages.length - 1 ? "animate-pop-in" : ""}`}>
+              <div className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm ${m.mine ? "origin-bottom-right rounded-br-md bg-brand-600 text-white" : "origin-bottom-left rounded-bl-md bg-muted text-ink"}`}>
                 <p className={`text-xs ${m.mine ? "text-white/80" : "text-ink-soft"}`}>
-                  {m.author} · {new Date(m.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                  {m.author} · <LocalTime iso={m.at} />
                 </p>
                 <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p>
               </div>

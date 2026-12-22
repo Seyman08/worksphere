@@ -1,5 +1,7 @@
+import { LocalTime } from "@/components/motion/local-time";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CountUp } from "@/components/motion/count-up";
 import { InstallBanner } from "@/components/pwa/app-controls";
 import { Bell, Bookmark, BriefcaseBusiness, Compass, Upload, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
@@ -92,12 +94,12 @@ export default async function OverviewPage() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         {stats.map(({ label, value, href, icon: Icon }) => (
-          <Link key={label} href={href} className="rounded-xl border border-line bg-surface p-5 transition-colors hover:border-brand-200">
+          <Link key={label} href={href} className="rounded-xl border border-line bg-surface p-5 transition-[border-color,transform,box-shadow] duration-200 ease-[var(--ease-soft)] hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[0_6px_20px_-12px_rgb(47_95_214/0.45)]">
             <div className="flex items-center justify-between text-sm text-ink-soft">
               {label}
               <Icon className="size-4" aria-hidden />
             </div>
-            <p className="mt-2 text-3xl font-semibold tabular-nums">{value}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums"><CountUp value={value} /></p>
           </Link>
         ))}
       </div>
@@ -122,7 +124,7 @@ export default async function OverviewPage() {
                     <span>{r.title}</span>
                     <time className={r.due_at < now ? "font-medium text-danger-600" : "text-ink-faint"} dateTime={r.due_at}>
                       {r.due_at < now ? "Overdue · " : ""}
-                      {new Date(r.due_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                      <LocalTime iso={r.due_at} />
                     </time>
                   </li>
                 ))}
