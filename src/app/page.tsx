@@ -4,6 +4,7 @@ import { BellRing, Building2, Check, FileText, KanbanSquare, Megaphone, Send, Sm
 import { Logo, PRODUCT_NAME } from "@/components/brand";
 import { MatchRing } from "@/components/overview/match-ring";
 import { buttonVariants } from "@/components/ui/button";
+import { SiteFooter } from "@/components/marketing/site-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { publicEnv } from "@/lib/env";
 
@@ -57,7 +58,7 @@ export default async function LandingPage() {
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
         <Logo />
         <nav className="flex items-center gap-1 sm:gap-2">
-          <Link href="/jobs" className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden min-[400px]:inline-flex" })}>
+          <Link href="/jobs" className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden min-[480px]:inline-flex" })}>
             Jobs
           </Link>
           {user ? null : (
@@ -190,8 +191,8 @@ export default async function LandingPage() {
                 <p className="text-sm font-bold">Post a job or freelance project. People apply right inside {PRODUCT_NAME}, and you manage them in one place. Free for now.</p>
               </div>
             </div>
-            <Link href={user ? "/hiring/new" : "/signup"} className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-[#12193a] px-5 text-sm font-black text-white">
-              Post a job
+            <Link href="/employers" className="inline-flex h-11 shrink-0 items-center justify-center rounded-full bg-[#12193a] px-5 text-sm font-black text-white">
+              See how hiring works
             </Link>
           </div>
         </section>
@@ -210,19 +211,7 @@ export default async function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-6 text-sm text-ink-faint sm:px-6">
-          <span>© {new Date().getFullYear()} {PRODUCT_NAME}</span>
-          <div className="flex gap-4">
-            <Link href="/legal/privacy" className="hover:text-ink">
-              Privacy
-            </Link>
-            <Link href="/legal/terms" className="hover:text-ink">
-              Terms
-            </Link>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
