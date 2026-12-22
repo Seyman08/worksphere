@@ -15,7 +15,7 @@ const STATUS: Record<string, { label: string; className: string; text: string }>
   awaiting_authorisation: {
     label: "Not enabled",
     className: "bg-muted text-ink-soft",
-    text: "The connector is built, but it isn't switched on until each employer's board has been reviewed.",
+    text: "Built but not switched on yet. An admin can switch it on in Admin → Sources.",
   },
   disabled: { label: "Off", className: "bg-muted text-ink-soft", text: "Switched off." },
   needs_key: {
@@ -74,7 +74,8 @@ export default async function SourcesPage() {
         })}
       </div>
       <p className="mt-6 text-sm text-ink-faint">
-        Sites like LinkedIn, Upwork, Fiverr, Indeed and Himalayas don&apos;t allow their listings to be reused by other job sites, so we don&apos;t pull from them.
+        Sites like LinkedIn, Indeed, Upwork and Fiverr don&apos;t allow their listings to be reused by other job sites, so we don&apos;t pull from them.
+        Company job boards (Greenhouse, Lever, Ashby, Workable, SmartRecruiters) are found automatically from the jobs we see, so more companies appear every day.
         You can still{" "}
         <Link href="/discover/new" className="text-brand-700 hover:underline">
           add an opportunity you found there
