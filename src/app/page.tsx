@@ -189,7 +189,7 @@ export default async function LandingPage() {
         </section>
 
         {/* Last call. */}
-        <section className="bg-night text-white">
+        <section className="bg-night text-white dark:bg-brand-600">
           <div className="mx-auto flex max-w-6xl flex-col items-start gap-5 px-4 py-14 sm:px-6 md:flex-row md:items-center md:justify-between lg:py-16">
             <div>
               <h2 className="text-2xl font-black sm:text-3xl">Your next job is probably already open.</h2>

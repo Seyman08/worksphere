@@ -78,7 +78,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ name: 
               <FollowButton name={c.name} following={following} />
             ) : (
               <Link href={`/login?next=${encodeURIComponent(`/companies/${encodeURIComponent(c.name)}`)}`} className={buttonVariants({ variant: "secondary" })}>
-                Sign in to follow {c.name}
+                Sign in to follow
               </Link>
             )}
           </div>

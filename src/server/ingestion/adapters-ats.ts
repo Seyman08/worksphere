@@ -266,6 +266,8 @@ export const usajobs: SourceAdapter = {
         try {
           const url = new URL("https://data.usajobs.gov/api/search");
           url.searchParams.set("ResultsPerPage", "500");
+          // Only jobs anyone can apply for, not ones limited to current government staff.
+          url.searchParams.set("WhoMayApply", "Public");
           url.searchParams.set("Page", String(page));
           url.searchParams.set("SortField", "OpenDate");
           url.searchParams.set("SortDirection", "Desc");
