@@ -24,6 +24,8 @@ async function ingest(key: string, batch: IngestItem[]) {
 }
 
 async function search(args: string, params: unknown[] = []) {
+  // These tests are about filters, so every listing counts as checked open.
+  await db.query(`update public.opportunities set liveness_result = 'open', liveness_checked_at = now() where liveness_result is distinct from 'open'`);
   return asUser(db, user, async () => {
     const r = await db.query<{ row: Record<string, unknown> }>(`select s as row from public.search_opportunities(${args}) s`, params);
     return r.rows.map((x) => x.row);

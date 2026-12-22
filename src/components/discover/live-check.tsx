@@ -3,16 +3,32 @@
 import { CircleCheck, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { relativeDate } from "@/lib/format";
 
 /**
- * Checks, as the page opens, that the job is still open on the employer's
- * site. If it has closed, the page reloads to show that instead of Apply.
+ * Shows the proof that a job is open, and re-checks the employer's page as
+ * the job opens if the last check is over 12 hours old. If it has closed, the
+ * page reloads to say so instead of showing Apply.
  */
-export function LiveCheck({ opportunityId, checkedAt, result }: { opportunityId: string; checkedAt: string | null; result: string | null }) {
+export function LiveCheck({
+  opportunityId,
+  checkedAt,
+  result,
+  liveBoard,
+  boardSeenAt,
+}: {
+  opportunityId: string;
+  checkedAt: string | null;
+  result: string | null;
+  liveBoard: boolean;
+  boardSeenAt: string | null;
+}) {
   const router = useRouter();
-  // Worked out once, when the page opens.
-  const [recent] = useState(() => Boolean(checkedAt && Date.now() - new Date(checkedAt).getTime() < 12 * 3_600_000 && result !== "unknown"));
-  const [state, setState] = useState<"checking" | "open" | "unknown" | "idle">(recent ? (result === "open" ? "open" : "idle") : "checking");
+  const lastOpenAt = result === "open" ? checkedAt : null;
+  const [recent] = useState(() => liveBoard || Boolean(lastOpenAt && Date.now() - new Date(lastOpenAt).getTime() < 12 * 3_600_000));
+  const [state, setState] = useState<{ kind: "checking" | "open" | "stale"; at: string | null; now?: boolean }>(
+    recent ? { kind: "open", at: liveBoard ? boardSeenAt : lastOpenAt } : { kind: "checking", at: null },
+  );
 
   useEffect(() => {
     if (recent) return;
@@ -22,27 +38,38 @@ export function LiveCheck({ opportunityId, checkedAt, result }: { opportunityId:
       .then((d: { result?: string } | null) => {
         if (cancelled) return;
         if (d?.result === "closed") router.refresh();
-        else setState(d?.result === "open" ? "open" : "unknown");
+        else if (d?.result === "open") setState({ kind: "open", at: null, now: true });
+        else setState({ kind: "stale", at: lastOpenAt });
       })
-      .catch(() => !cancelled && setState("unknown"));
+      .catch(() => !cancelled && setState({ kind: "stale", at: lastOpenAt }));
     return () => {
       cancelled = true;
     };
-  }, [opportunityId, recent, router]);
+  }, [opportunityId, recent, router, lastOpenAt]);
 
-  if (state === "checking")
+  if (state.kind === "checking")
     return (
-      <p className="flex items-center gap-1.5 text-xs text-ink-soft" role="status">
+      <p className="flex items-center gap-1.5 text-xs font-bold text-ink-soft" role="status">
         <Loader2 className="size-3.5 animate-spin" aria-hidden /> Checking it&apos;s still open…
       </p>
     );
-  if (state === "open")
+  if (state.kind === "open")
     return (
-      <p className="flex items-center gap-1.5 text-xs text-success-600" role="status">
-        <CircleCheck className="size-3.5" aria-hidden /> Checked: still open on the employer&apos;s site
+      <p className="flex items-center gap-1.5 text-xs font-extrabold text-success-600" role="status">
+        <CircleCheck className="size-3.5 shrink-0" aria-hidden />
+        {liveBoard
+          ? `On the employer's live jobs board${state.at ? ` (seen ${relativeDate(state.at)?.toLowerCase()})` : ""}`
+          : `Checked ${state.now ? "just now" : relativeDate(state.at)?.toLowerCase() ?? "recently"}: still open on the employer's site`}
       </p>
     );
-  if (state === "unknown")
-    return <p className="text-xs text-ink-soft" role="status">We couldn&apos;t confirm it&apos;s still open. The employer&apos;s site may say if it has closed.</p>;
-  return null;
+  // The employer's site didn't answer this time.
+  return state.at ? (
+    <p className="flex items-center gap-1.5 text-xs font-extrabold text-success-600" role="status">
+      <CircleCheck className="size-3.5 shrink-0" aria-hidden /> Confirmed open {relativeDate(state.at)?.toLowerCase()} on the employer&apos;s site
+    </p>
+  ) : (
+    <p className="text-xs font-bold text-ink-soft" role="status">
+      Open the employer&apos;s page to check it&apos;s still taking applications.
+    </p>
+  );
 }

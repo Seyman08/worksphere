@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { checkOne } from "@/server/liveness/run";
+import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
@@ -19,11 +19,14 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
   if (!auth?.claims?.sub) return NextResponse.json({ error: "Sign in" }, { status: 401 });
   const { data: opp } = await supabase
     .from("opportunities")
-    .select("id, status, submitted_by, apply_url, original_url, liveness_checked_at, liveness_result")
+    .select("id, status, submitted_by, apply_url, original_url, liveness_checked_at, liveness_result, source:opportunity_sources!opportunities_primary_source_id_fkey(key)")
     .eq("id", id)
     .maybeSingle();
   if (!opp) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (opp.status !== "active" || opp.submitted_by) return NextResponse.json({ result: opp.status === "active" ? "open" : "closed", cached: true });
+  // Company live boards are proof already; their pages aren't checked.
+  const src = (Array.isArray(opp.source) ? opp.source[0] : opp.source) as { key: string } | null;
+  if (src && LIVE_BOARD_SOURCES.includes(src.key)) return NextResponse.json({ result: "open", cached: true });
   const age = opp.liveness_checked_at ? Date.now() - new Date(opp.liveness_checked_at).getTime() : Infinity;
   if (age < (opp.liveness_result === "unknown" ? 30 * 60_000 : RECENT_MS)) {
     return NextResponse.json({ result: opp.liveness_result, checkedAt: opp.liveness_checked_at, cached: true });

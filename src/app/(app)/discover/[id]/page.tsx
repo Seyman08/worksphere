@@ -20,6 +20,7 @@ import { assessListing } from "@/lib/risk";
 import { createClient } from "@/lib/supabase/server";
 import { cleanDescription } from "@/lib/text";
 import { loadMatchProfile } from "@/server/discovery";
+import { LIVE_BOARD_SOURCES } from "@/server/liveness/run";
 import { DeleteSubmitted } from "./delete-submitted";
 import { ReportForm } from "./report-form";
 
@@ -221,7 +222,13 @@ export default async function OpportunityPage({ params, searchParams }: { params
               <TrackButton kind={kindForCategory(opp.category)} opportunityId={opp.id} savedId={saved?.id ?? null} />
             </div>
             {!expired && !opp.submitted_by && (opp.apply_url || opp.original_url) ? (
-              <LiveCheck opportunityId={opp.id} checkedAt={opp.liveness_checked_at ?? null} result={opp.liveness_result ?? null} />
+              <LiveCheck
+                opportunityId={opp.id}
+                checkedAt={opp.liveness_checked_at ?? null}
+                result={opp.liveness_result ?? null}
+                liveBoard={LIVE_BOARD_SOURCES.includes(source?.key ?? "")}
+                boardSeenAt={opp.last_verified_at ?? null}
+              />
             ) : null}
           </header>
 

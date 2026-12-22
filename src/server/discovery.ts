@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
 import { scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
@@ -38,6 +39,7 @@ export type SearchRow = {
   payment_model: string | null;
   excerpt: string;
   liveness_result?: string | null;
+  liveness_checked_at?: string | null;
   skills: string[];
   total_count: number;
 };
@@ -195,11 +197,28 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
     .filter((r) => !seen.has(r.id) && seen.add(r.id));
 
   const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
-  let rows = pool
+  const ranked = pool
     .map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }))
     .filter((r) => r.match.score !== null)
-    .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a))
-    .slice(0, limit);
+    .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
+
+  // Before showing the top ones, check again any whose proof is older than
+  // 12 hours (company live boards are proof already). Anything not confirmed
+  // open right now is dropped, so Home never shows a closed job.
+  const admin = createAdminClient();
+  const stale = (r: SearchRow) =>
+    !r.source_key || !LIVE_BOARD_SOURCES.includes(r.source_key)
+      ? !r.liveness_checked_at || Date.now() - new Date(r.liveness_checked_at).getTime() > 12 * 3_600_000
+      : false;
+  const head = ranked.slice(0, Math.min(limit + 4, 10));
+  const results = await Promise.all(
+    head.map(async (r) => {
+      if (r.source_key === "worksphere" || r.is_user_submitted || !stale(r)) return r;
+      const l = await checkOne(admin, r, 5000).catch(() => null);
+      return l?.result === "open" ? { ...r, liveness_result: "open", liveness_checked_at: new Date().toISOString() } : null;
+    }),
+  );
+  let rows = results.filter((r): r is (typeof head)[number] => r !== null).slice(0, limit);
 
   if (rows.length) {
     const { data: saved } = await supabase.from("saved_opportunities").select("opportunity_id").eq("user_id", userId).in("opportunity_id", rows.map((r) => r.id));

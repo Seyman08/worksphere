@@ -11,6 +11,7 @@ beforeAll(async () => {
     ('employment', 'Senior WordPress Developer', 'Build custom themes and plugins in PHP.', 'w1', 'active', now() - interval '18 days'),
     ('employment', 'Barista', 'Make great coffee.', 'w2', 'active', now()),
     ('freelance', 'Fix my WooCommerce shop', 'Small PHP fixes on a WordPress site.', 'w3', 'active', now() - interval '3 days')`);
+  await db.query(`update public.opportunities set liveness_result = 'open', liveness_checked_at = now()`);
 });
 afterAll(async () => db?.close());
 

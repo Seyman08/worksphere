@@ -19,6 +19,7 @@ beforeAll(async () => {
       ('employment', 'Their private role', 'o1', 'active', true, $2, now())`,
     [me, other],
   );
+  await db.query(`update public.opportunities set liveness_result = 'open', liveness_checked_at = now()`);
 });
 afterAll(async () => db?.close());
 
