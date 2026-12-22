@@ -55,7 +55,8 @@ export async function runGeneration(input: unknown): Promise<ActionResult<{ id: 
     return fail(kind === "proposal" ? "AI proposal writing is part of the Pro and Premium plans." : "AI CV help is part of the Pro and Premium plans.");
   }
   const monthly = entitlements.limits.ai_generations_monthly ?? 0;
-  if (Number(used ?? 0) >= monthly) return fail(`You've used all ${monthly} AI generations for this month. They reset on the 1st.`);
+  if (Number(used ?? 0) >= monthly)
+    return fail(monthly ? `You've used all ${monthly} AI uses this month. They reset on the 1st. Invite friends to get more.` : "AI help isn't switched on for your account.");
 
   let result: GenerationResult;
   try {

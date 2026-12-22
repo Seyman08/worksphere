@@ -27,3 +27,12 @@ describe("follow-up nudges", () => {
     expect(m.body.endsWith("Nathan")).toBe(true);
   });
 });
+
+import { freeModeAiAllowance } from "@/lib/limits";
+describe("free mode AI allowance", () => {
+  it("is 20 a month unless set", () => {
+    expect(freeModeAiAllowance({})).toBe(20);
+    expect(freeModeAiAllowance({ FREE_AI_MONTHLY: "50" })).toBe(50);
+    expect(freeModeAiAllowance({ FREE_AI_MONTHLY: "nonsense" })).toBe(20);
+  });
+});

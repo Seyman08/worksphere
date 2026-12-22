@@ -8,3 +8,9 @@ export function withinLimit(limits: Limits, key: keyof Limits, currentCount: num
   const limit = limits[key];
   return typeof limit === "number" && currentCount < limit;
 }
+
+/** AI uses a month for everyone while payments are off. Default 20. */
+export function freeModeAiAllowance(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.FREE_AI_MONTHLY);
+  return Number.isFinite(n) && n >= 0 ? Math.min(Math.floor(n), 1000) : 20;
+}

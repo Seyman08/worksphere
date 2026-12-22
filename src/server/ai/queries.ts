@@ -16,7 +16,8 @@ export async function aiStatus(userId: string, feature: "ai_cv" | "ai_proposals"
   }
   const monthly = entitlements.limits.ai_generations_monthly ?? 0;
   const remaining = Math.max(0, monthly - Number(used ?? 0));
-  if (remaining === 0) return { available: false, reason: `You've used all ${monthly} AI generations this month. They reset on the 1st.` };
+  if (remaining === 0)
+    return { available: false, reason: monthly ? `You've used all ${monthly} AI uses this month. They reset on the 1st. Invite friends to get more.` : "AI help isn't switched on for your account." };
   return { available: true, remaining };
 }
 

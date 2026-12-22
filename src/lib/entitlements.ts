@@ -5,6 +5,7 @@ import { billingConfigured } from "./billing";
 import type { Features, Limits } from "./limits";
 
 export { withinLimit, type Features, type Limits } from "./limits";
+import { freeModeAiAllowance } from "./limits";
 
 export type Entitlements = { planCode: string; limits: Limits; features: Features };
 
@@ -25,15 +26,16 @@ export async function getEntitlements(supabase: SupabaseClient, userId: string):
 
 async function planEntitlements(supabase: SupabaseClient, userId: string): Promise<Entitlements> {
   // Free launch: while payments are switched off nobody can buy a plan, so
-  // everyone gets every feature of the top plan. AI stays at the free
-  // allowance, because each AI use costs real money.
+  // everyone gets every feature of the top plan, with a set number of AI uses.
   if (!billingConfigured()) {
     const { data: plans } = await supabase.from("subscription_plans").select("code, limits, features").in("code", ["free", "premium"]);
     const free = plans?.find((x) => x.code === "free");
     const top = plans?.find((x) => x.code === "premium") ?? free;
     const limits = { ...((top?.limits as Limits) ?? {}) };
-    const freeAi = (free?.limits as Limits | undefined)?.ai_generations_monthly;
-    if (typeof freeAi === "number") limits.ai_generations_monthly = freeAi;
+    // AI uses a month while Worksphere is free (FREE_AI_MONTHLY to change it).
+    // Kept modest because each use costs a little once the free AI tier runs out.
+    const freeAi = (free?.limits as Limits | undefined)?.ai_generations_monthly ?? 0;
+    limits.ai_generations_monthly = Math.max(freeAi, freeModeAiAllowance());
     return { planCode: "free", limits, features: (top?.features as Features) ?? {} };
   }
   const { data: sub } = await supabase
@@ -52,3 +54,4 @@ async function planEntitlements(supabase: SupabaseClient, userId: string): Promi
   const { data: free } = await supabase.from("subscription_plans").select("code, limits, features").eq("code", "free").maybeSingle();
   return { planCode: "free", limits: (free?.limits as Limits) ?? {}, features: (free?.features as Features) ?? {} };
 }
+
