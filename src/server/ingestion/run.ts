@@ -20,6 +20,7 @@ export type SourceResult = {
 };
 
 const BATCH_SIZE = 100;
+const SMALL_BATCH = 20;
 
 export function createServiceClient(): SupabaseClient {
   const url = normaliseSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -118,7 +119,11 @@ async function syncSource(
       },
     );
     const notes: string[] = [];
-    if (failedBoards.length) notes.push(`${failedBoards.length} board(s) failed: ${failedBoards.join(", ")}.`);
+    if (failedBoards.length) {
+      const named = failedBoards.filter(Boolean);
+      const first = errors.find((e) => e !== OUT_OF_TIME);
+      notes.push(`${failedBoards.length} ${named.length ? `board(s) failed: ${named.slice(0, 20).join(", ")}` : "request(s) failed"}${first ? ` (first: ${first.slice(0, 160)})` : ""}.`);
+    }
     if (ranOutOfTime) notes.push(`Ran out of time${unreachedBoards.filter(Boolean).length ? `; ${unreachedBoards.filter(Boolean).length} board(s) left for the next run` : ""}.`);
     if (ranOutOfTime) errors.push(OUT_OF_TIME);
     if (notes.length) result.message = notes.join(" ");
@@ -139,22 +144,36 @@ async function syncSource(
       items.push(item);
     }
 
-    for (let i = 0; i < items.length; i += BATCH_SIZE) {
-      const { data, error } = await db.rpc("ingest_batch", { p_source: source.id, p_items: items.slice(i, i + BATCH_SIZE) });
-      if (error) {
-        result.status = "partial";
-        errors.push(`Batch ${i / BATCH_SIZE + 1}: ${error.message}`);
-        continue;
-      }
+    const save = async (batch: IngestItem[]) => {
+      const { data, error } = await db.rpc("ingest_batch", { p_source: source.id, p_items: batch });
+      if (error) return error.message;
       const counts = data as { created: number; updated: number; unchanged: number; duplicates: number };
       result.created += counts.created;
       result.updated += counts.updated;
       result.unchanged += counts.unchanged;
       result.duplicates += counts.duplicates;
+      return null;
+    };
+    let firstSaveError: string | null = null;
+    for (let i = 0; i < items.length; i += BATCH_SIZE) {
+      const batch = items.slice(i, i + BATCH_SIZE);
+      let error = await save(batch);
+      // A busy database can time out on a big batch: try again in smaller pieces.
+      if (error) {
+        error = null;
+        for (let j = 0; j < batch.length; j += SMALL_BATCH) {
+          const e = await save(batch.slice(j, j + SMALL_BATCH));
+          if (e) error = e;
+        }
+      }
+      if (error) {
+        result.status = "partial";
+        firstSaveError ??= error;
+        errors.push(`Batch ${i / BATCH_SIZE + 1}: ${error}`);
+      }
     }
+    if (firstSaveError) result.message = [result.message, `Some jobs didn't save: ${firstSaveError.slice(0, 200)}`].filter(Boolean).join(" ");
 
-    // Only expire when every batch saved; a failed batch could otherwise make
-    // live jobs look closed. Boards that failed to load are left untouched.
     // A cut-short fetch we can't pin to a board means the list is incomplete: close nothing this time.
     const incomplete = ranOutOfTime && unreachedBoards.some((b) => !b);
     if (result.status === "succeeded" && !incomplete) {
