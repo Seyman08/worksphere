@@ -149,6 +149,16 @@
 @layer base {
   html {
     color-scheme: light dark;
+    /* Use the text size people chose on their phone; don't let the browser inflate it. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  /* Phones: a slightly smaller scale, like a native app. A percentage, so it
+     still follows the phone's own text-size setting. */
+  @media (max-width: 639px) {
+    html {
+      font-size: 93.75%;
+    }
   }
   body {
     @apply bg-canvas font-sans font-medium text-ink antialiased;

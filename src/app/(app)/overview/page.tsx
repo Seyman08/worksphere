@@ -1,19 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Compass, Search } from "lucide-react";
 import { SaveButton } from "@/components/discover/save-button";
 import { payFor } from "@/components/discover/opportunity-card";
 import { CountUp } from "@/components/motion/count-up";
 import { LocalTime } from "@/components/motion/local-time";
+import { HomeMore, HomeMoreSkeleton, WeekAndTools } from "@/components/overview/home-more";
 import { MatchRing } from "@/components/overview/match-ring";
 import { InstallBanner } from "@/components/pwa/app-controls";
 import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { parseDiscoverParams } from "@/lib/discovery-params";
 import { profileCompletion } from "@/lib/profile-completion";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
-import { searchOpportunities, type ScoredRow } from "@/server/discovery";
+import { bestMatches, type ScoredRow } from "@/server/discovery";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -57,9 +58,9 @@ export default async function OverviewPage() {
     supabase.from("reminders").select("id, title, due_at, kind").eq("user_id", user.id).is("completed_at", null).order("due_at").limit(3),
   ]);
 
-  // Best matches among the last two weeks; a failure here mustn't break Home.
-  const matches = await searchOpportunities(user.id, parseDiscoverParams({ posted: "14" }))
-    .then((r) => r.rows.filter((row) => (row.match.score ?? 0) >= 50))
+  // Strongest matches across every open listing, best first; a failure here mustn't break Home.
+  const matches = await bestMatches(user.id, 10)
+    .then((r) => r.rows)
     .catch(() => [] as ScoredRow[]);
   const best = matches[0] ?? null;
   const more = matches.slice(1, 4);
@@ -107,11 +108,11 @@ export default async function OverviewPage() {
               {greeting()}
               {firstName ? `, ${firstName}` : ""}
             </p>
-            <h1 className="mt-1 text-3xl font-black leading-tight sm:text-4xl">Let&apos;s land this one.</h1>
-            <form action="/discover" method="get" role="search" className="mt-5 flex h-14 max-w-lg items-center gap-2 rounded-full bg-white pl-5 pr-1.5 text-[#12193a]">
+            <h1 className="mt-1 text-[1.75rem] font-black leading-tight sm:text-4xl">Let&apos;s land this one.</h1>
+            <form action="/discover" method="get" role="search" className="mt-5 flex h-12 max-w-lg sm:h-14 items-center gap-2 rounded-full bg-white pl-5 pr-1.5 text-[#12193a]">
               <Search className="size-5 shrink-0 text-[#56608a]" aria-hidden />
               <input name="q" type="search" aria-label="Search jobs" placeholder="What job are you after?" className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#12193a] outline-none placeholder:text-[#6b759c]" />
-              <button type="submit" className="h-11 shrink-0 rounded-full bg-[#12193a] px-5 text-sm font-black text-white transition-transform active:scale-95">
+              <button type="submit" className="h-9 shrink-0 rounded-full bg-[#12193a] px-4 sm:h-11 sm:px-5 text-sm font-black text-white transition-transform active:scale-95">
                 Search
               </button>
             </form>
@@ -143,7 +144,7 @@ export default async function OverviewPage() {
                   <p id="best-match" className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">
                     ★ Best match today
                   </p>
-                  <h2 className="mt-2 text-xl font-black leading-tight sm:text-2xl">
+                  <h2 className="mt-2 text-lg font-black leading-tight sm:text-2xl">
                     <Link href={`/discover/${best.id}`} className="hover:text-brand-700">
                       {best.title}
                     </Link>
@@ -198,7 +199,7 @@ export default async function OverviewPage() {
               href={s.href}
               className={cn("flex items-center gap-3 rounded-3xl px-5 py-4 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] transition-transform duration-200 hover:-translate-y-0.5", s.tone)}
             >
-              <span className={cn("text-3xl font-black tabular-nums", s.num)}>
+              <span className={cn("text-2xl font-black tabular-nums sm:text-3xl", s.num)}>
                 <CountUp value={s.value} />
               </span>
               <span className={cn("text-sm font-extrabold leading-tight", s.text)}>{s.label}</span>
@@ -209,7 +210,7 @@ export default async function OverviewPage() {
         {/* More matches */}
         <section aria-labelledby="more-matches" className="lg:col-span-8">
           <div className="mb-3 flex items-baseline justify-between px-1">
-            <h2 id="more-matches" className="text-xl font-black">More matches for you</h2>
+            <h2 id="more-matches" className="text-lg font-black sm:text-xl">More matches for you</h2>
             <Link href="/discover" className="text-sm font-black text-brand-700 hover:underline">
               See all
             </Link>
@@ -275,6 +276,14 @@ export default async function OverviewPage() {
             </p>
           )}
         </section>
+
+        {/* Goal, tools and a tip (quick), then jobs that load in after the top of the page. */}
+        <Suspense fallback={null}>
+          <WeekAndTools userId={user.id} />
+        </Suspense>
+        <Suspense fallback={<HomeMoreSkeleton />}>
+          <HomeMore userId={user.id} />
+        </Suspense>
 
         {/* Profile strength, only until it's complete */}
         {completion.percent < 100 ? (

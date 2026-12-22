@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
+import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
 import { scoreMatch, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
@@ -156,3 +156,57 @@ async function newestListings(q: string): Promise<SearchRow[]> {
     return [];
   }
 }
+
+/**
+ * The words to look for when finding someone's best matches: their target
+ * roles (as phrases) and main skills. Quotes and symbols are removed so the
+ * search can't be tricked; written as "a" or "b" or c for the database.
+ */
+export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles" | "skills">): string | null {
+  const clean = (t: string) => t.replace(/["'()<>:&|!\\-]/g, " ").replace(/\s+/g, " ").trim();
+  const terms = [...profile.preferredTitles.slice(0, 5), ...profile.skills.slice(0, 8)]
+    .map(clean)
+    .filter((t) => t.length >= 2 && t.length <= 60);
+  const unique = [...new Set(terms.map((t) => t.toLowerCase()))];
+  if (!unique.length) return null;
+  return unique.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" or ");
+}
+
+/**
+ * Best matches across ALL open listings, strongest first: listings that
+ * mention the person's target roles or skills (any age, still open), plus the
+ * newest month, each scored against their whole profile.
+ */
+export async function bestMatches(userId: string, limit = 12): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean }> {
+  const supabase = await createClient();
+  const profile = await loadMatchProfile(userId);
+  const query = profileSearchQuery(profile);
+  const base = toSearchArgs(parseBestParams());
+  const [byProfile, recent] = await Promise.all([
+    query ? supabase.rpc("search_opportunities", { ...base, p_query: query, p_sort: "relevance", p_limit: 200, p_offset: 0 }) : Promise.resolve({ data: [], error: null }),
+    supabase.rpc("search_opportunities", { ...base, p_posted_within_days: 30, p_sort: "newest", p_limit: 100, p_offset: 0 }),
+  ]);
+  if (byProfile.error) console.error("[best matches] profile search", byProfile.error.message);
+  if (recent.error) console.error("[best matches] recent", recent.error.message);
+
+  const seen = new Set<string>();
+  const pool = [...((byProfile.data ?? []) as Record<string, unknown>[]), ...((recent.data ?? []) as Record<string, unknown>[])]
+    .map(normaliseRow)
+    .filter((r) => !seen.has(r.id) && seen.add(r.id));
+
+  const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
+  let rows = pool
+    .map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }))
+    .filter((r) => r.match.score !== null)
+    .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a))
+    .slice(0, limit);
+
+  if (rows.length) {
+    const { data: saved } = await supabase.from("saved_opportunities").select("opportunity_id").eq("user_id", userId).in("opportunity_id", rows.map((r) => r.id));
+    const savedIds = new Set((saved ?? []).map((s) => s.opportunity_id as string));
+    rows = rows.map((r) => ({ ...r, saved: savedIds.has(r.id) }));
+  }
+  return { rows: rows as ScoredRow[], profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0 };
+}
+
+const parseBestParams = (): DiscoverParams => parseDiscoverParams({ sort: "newest" });
