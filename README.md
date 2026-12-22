@@ -270,6 +270,18 @@ where user_id = (select id from public.users where email = 'you@example.com');
 
 On Discover, set your search and filters and click **Get alerts**. Each alert runs straight after the daily fetch of new listings (or once a day, or on Mondays, as chosen). It notifies you under the bell, and by email if reminder email is set up. Nobody is told twice about the same listing, or about listings they've already saved or tracked, and other people's privately added listings are never included. Manage alerts at `/alerts`. Free allows 3 alerts, Pro 20 and Premium 50 (`job_alerts` in `subscription_plans.limits`). For more frequent checks, call `/api/cron/alerts` with `Authorization: Bearer CRON_SECRET`.
 
+## Only open jobs
+
+Every listing's own page is checked to make sure the job is still open:
+
+- **Daily** (`/api/cron/verify`, 04:37 UTC): listings over 18 days old are re-checked every 2 days, then any that haven't been checked yet. It runs for up to about 4 minutes, 12 pages at a time.
+- **When someone opens a job:** if it hasn't been checked in the last 12 hours, it's checked as the page loads ("Checking it's still open…"). If it has closed, the page shows that instead of the Apply button.
+- **Closed** means clear signs only: the page is gone (404/410), its closing date has passed, it says so ("no longer available", "position filled", "applications closed"…), or a job link now goes to a general jobs page. Closed listings are marked *removed*, so imports don't bring them back.
+- **Can't tell** (the site blocks checks, errors or times out) changes nothing; it's tried again later.
+- **Discover rule:** anything over 3 weeks old only shows if it was confirmed open in the last 3 days.
+
+Checks never visit private or local network addresses, follow at most 5 redirects (each one checked), stop after 8 seconds and read at most 400 KB.
+
 ## Phone app and push notifications
 
 Worksphere installs like an app (it's a PWA): on Android, Chrome offers **Install app**; on iPhone, open it in Safari, then **Share → Add to Home Screen**. Settings → Phone app and notifications has the install button and turns push notifications on for that device. Reminders, job alerts and job emails then arrive as notifications, even when the app is closed. On iPhone, push only works from the installed app (iOS 16.4 or later).
@@ -378,6 +390,8 @@ Inboxes are checked by the daily `/api/cron/email` job and by **Sync now**. Noth
 `/admin` (admins only; others get a 404): overview numbers and sources needing attention; **Users** (search, set a plan by hand for support or testing, grant/remove admin); **Reports** (remove a listing or close reports); **Sources** (switch on/off, edit employer lists); **Logs** (each scheduled job run and the audit log). Every admin change is written to the audit log.
 
 ## Scheduled jobs
+
+- `/api/cron/verify` daily: checks listings are still open (see "Only open jobs").
 
 | Path | What it does | Schedule in `vercel.json` |
 |------|--------------|---------------------------|

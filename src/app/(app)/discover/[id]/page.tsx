@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Building2, CircleCheck, CircleDashed, CircleMinus, CircleX, ExternalLink } from "lucide-react";
 import { EmployerPanel, ListingChecks, type EmployerFacts } from "@/components/discover/listing-checks";
+import { LiveCheck } from "@/components/discover/live-check";
 import { MatchBadge } from "@/components/discover/match-badge";
 import { SaveButton } from "@/components/discover/save-button";
 import { TrackButton } from "@/components/pipeline/track-button";
@@ -177,7 +178,9 @@ export default async function OpportunityPage({ params, searchParams }: { params
       {added ? <Alert tone="success" className="mb-4">Added and saved. Only you can see opportunities you add.</Alert> : null}
       {expired ? (
         <Alert tone="warning" className="mb-4">
-          This listing is no longer available from its source. It may have been filled or closed.
+          {opp.liveness_result === "closed"
+            ? "This job has closed: the employer's page says it's no longer available. We've taken it off Discover."
+            : "This listing is no longer available from its source. It may have been filled or closed."}
         </Alert>
       ) : null}
 
@@ -217,6 +220,9 @@ export default async function OpportunityPage({ params, searchParams }: { params
               <SaveButton opportunityId={opp.id} initialSaved={Boolean(saved)} withLabel />
               <TrackButton kind={kindForCategory(opp.category)} opportunityId={opp.id} savedId={saved?.id ?? null} />
             </div>
+            {!expired && !opp.submitted_by && (opp.apply_url || opp.original_url) ? (
+              <LiveCheck opportunityId={opp.id} checkedAt={opp.liveness_checked_at ?? null} result={opp.liveness_result ?? null} />
+            ) : null}
           </header>
 
           <Card>
