@@ -61,3 +61,16 @@ describe("countries for remote and US jobs", async () => {
     expect(detectCountry("Lagos, Nigeria")).toBe("NG");
   });
 });
+
+describe("Himalayas plain-name country lists", async () => {
+  const { himalayasCountry, himalayasPlace } = await import("@/server/ingestion/adapters-more");
+  it("reads country names, not just codes", () => {
+    expect(himalayasCountry(["Nigeria"])).toBe("NG");
+    expect(himalayasCountry(["Ghana", "Kenya", "Nigeria", "United Kingdom"])).toBe("NG");
+    expect(himalayasCountry(["Germany", "Poland"])).toBeNull();
+    expect(himalayasPlace(["Nigeria"])).toBe("Remote (Nigeria)");
+    expect(himalayasPlace([])).toBe("Remote (worldwide)");
+    const many = ["Afghanistan", "Albania", "Ghana", "Nigeria", "Kenya", "Spain"];
+    expect(himalayasPlace(many)).toBe("Remote (6 countries, including Nigeria and Kenya)");
+  });
+});

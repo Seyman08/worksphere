@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { httpUrlOrNull, isoOrNull, positiveOrNull } from "./normalise";
+import { detectCountry, httpUrlOrNull, isoOrNull, positiveOrNull } from "./normalise";
 import { rotatingTerms } from "@/lib/job-titles";
 import { eachLimit } from "./concurrency";
 import type { ParsedListing, SourceAdapter } from "./types";
@@ -23,7 +23,8 @@ const himalayasJob = z.object({
   applicationLink: z.string(),
   pubDate: z.number().nullish(),
   expiryDate: z.number().nullish(),
-  locationRestrictions: z.array(z.object({ alpha2: str, name: str }).passthrough()).nullish(),
+  // Himalayas sends plain country names ("Nigeria"); older replies sent { alpha2, name }. Take either.
+  locationRestrictions: z.array(z.union([z.string(), z.object({ alpha2: str, name: str }).passthrough()])).nullish(),
   minSalary: z.number().nullish(),
   maxSalary: z.number().nullish(),
   currency: str,
@@ -46,10 +47,31 @@ const AFRICA_ORDER = AFRICA_COUNTRIES.map(([cc]) => cc);
  * When several are allowed and one is African, it goes under that one (Nigeria
  * first), so people filtering by Nigeria or Africa see remote jobs open to them.
  */
-export function himalayasCountry(restrictions: { alpha2?: string | null }[]): string | null {
-  const codes = restrictions.map((r) => r.alpha2?.toUpperCase()).filter((c): c is string => Boolean(c && /^[A-Z]{2}$/.test(c)));
+type Restriction = string | { alpha2?: string | null; name?: string | null };
+
+const restrictionName = (r: Restriction) => (typeof r === "string" ? r : (r.name ?? r.alpha2 ?? "")).trim();
+const restrictionCode = (r: Restriction): string | null => {
+  const code = typeof r === "string" ? null : r.alpha2?.toUpperCase();
+  if (code && /^[A-Z]{2}$/.test(code)) return code;
+  return detectCountry(restrictionName(r));
+};
+
+export function himalayasCountry(restrictions: Restriction[]): string | null {
+  const codes = restrictions.map(restrictionCode).filter((c): c is string => Boolean(c));
   if (codes.length === 1) return codes[0] ?? null;
   return AFRICA_ORDER.find((cc) => codes.includes(cc)) ?? null;
+}
+
+/** "Remote (Nigeria)", "Remote (Ghana, Kenya, Nigeria)" or, for long lists, "Remote (148 countries, including Nigeria)". */
+export function himalayasPlace(restrictions: Restriction[]): string {
+  const names = restrictions.map(restrictionName).filter(Boolean);
+  if (!names.length) return "Remote (worldwide)";
+  if (names.length <= 4) return `Remote (${names.join(", ")})`;
+  const codes = new Set(restrictions.map(restrictionCode));
+  const african = AFRICA_ORDER.filter((cc) => codes.has(cc)).slice(0, 2);
+  const label: Record<string, string> = { NG: "Nigeria", KE: "Kenya", ZA: "South Africa", GH: "Ghana", EG: "Egypt", RW: "Rwanda", UG: "Uganda", TZ: "Tanzania", ET: "Ethiopia", MA: "Morocco" };
+  const incl = african.length ? `, including ${african.map((c) => label[c]).join(" and ")}` : "";
+  return `Remote (${names.length} countries${incl})`;
 }
 
 export const himalayas: SourceAdapter = {
@@ -112,16 +134,16 @@ export const himalayas: SourceAdapter = {
       }
       const expires = unix(j.expiryDate);
       if (expires && Date.parse(expires) < Date.now()) continue;
-      const places = (j.locationRestrictions ?? []).map((l) => l.name).filter((n): n is string => Boolean(n));
+      const restrictions = j.locationRestrictions ?? [];
       out.push({
         externalId: j.guid,
         externalUrl: link,
         title: j.title,
         organisationName: j.companyName ?? null,
         descriptionHtml: j.description ?? j.excerpt ?? null,
-        locationText: places.length ? `Remote (${places.slice(0, 4).join(", ")})` : "Remote (worldwide)",
+        locationText: himalayasPlace(restrictions),
         remote: true,
-        countryHint: himalayasCountry(j.locationRestrictions ?? []),
+        countryHint: himalayasCountry(restrictions),
         employmentTypeText: j.employmentType ?? null,
         seniorityText: Array.isArray(j.seniority) ? (j.seniority[0] ?? null) : (j.seniority ?? null),
         tags: j.categories ?? [],
