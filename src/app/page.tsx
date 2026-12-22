@@ -57,6 +57,9 @@ export default async function LandingPage() {
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
         <Logo />
         <nav className="flex items-center gap-1 sm:gap-2">
+          <Link href="/jobs" className={buttonVariants({ variant: "ghost", size: "sm", className: "hidden min-[400px]:inline-flex" })}>
+            Jobs
+          </Link>
           {user ? null : (
             <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
               Sign in
@@ -89,7 +92,12 @@ export default async function LandingPage() {
                 </Link>
               )}
             </div>
-            <p className="mt-4 text-sm font-bold text-ink-soft">Free while we&apos;re new. No card needed.</p>
+            <p className="mt-4 text-sm font-bold text-ink-soft">
+              Free while we&apos;re new. No card needed.{" "}
+              <Link href="/jobs" className="text-brand-600 underline underline-offset-4 hover:text-brand-700">
+                Or look at open jobs first
+              </Link>
+            </p>
           </div>
 
           {/* The product, as it looks on Home. */}

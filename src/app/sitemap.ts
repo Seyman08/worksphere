@@ -7,7 +7,7 @@ export const revalidate = 21600;
 /** Open public jobs (newest 10,000), so search engines can find them. Himalayas jobs are left out, as its terms ask. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = publicEnv.siteUrl;
-  const out: MetadataRoute.Sitemap = [{ url: `${base}/`, changeFrequency: "daily", priority: 1 }];
+  const out: MetadataRoute.Sitemap = [{ url: `${base}/`, changeFrequency: "daily", priority: 1 }, { url: `${base}/jobs`, changeFrequency: "hourly", priority: 0.9 }];
   try {
     const admin = createAdminClient();
     const { data: hidden } = await admin.from("opportunity_sources").select("id").in("key", ["himalayas", "user_submitted"]);
