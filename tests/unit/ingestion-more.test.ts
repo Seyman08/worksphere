@@ -44,3 +44,20 @@ describe("Workable", () => {
     expect(out[0]).toMatchObject({ externalId: "acme:AB12", organisationName: "Acme Ltd", countryHint: "GB" });
   });
 });
+
+describe("countries for remote and US jobs", async () => {
+  const { himalayasCountry } = await import("@/server/ingestion/adapters-more");
+  const { detectCountry } = await import("@/server/ingestion/normalise");
+  it("files remote jobs open to several countries under the African one", () => {
+    expect(himalayasCountry([{ alpha2: "GB" }])).toBe("GB");
+    expect(himalayasCountry([{ alpha2: "KE" }, { alpha2: "NG" }, { alpha2: "GH" }])).toBe("NG");
+    expect(himalayasCountry([{ alpha2: "US" }, { alpha2: "CA" }])).toBeNull();
+  });
+  it("reads US state codes before British city names", () => {
+    expect(detectCountry("Manchester, PA")).toBe("US");
+    expect(detectCountry("Cambridge, MA 02139")).toBe("US");
+    expect(detectCountry("Manchester, UK")).toBe("GB");
+    expect(detectCountry("Manchester")).toBe("GB");
+    expect(detectCountry("Lagos, Nigeria")).toBe("NG");
+  });
+});

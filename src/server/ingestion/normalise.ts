@@ -16,9 +16,14 @@ export function cleanTitle(title: string): string {
 // Location
 // ---------------------------------------------------------------------------
 /** Finds an ISO country code in free text; returns null if unsure. */
+const US_STATES = new Set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR".split(" "));
+
 export function detectCountry(...texts: (string | null | undefined)[]): string | null {
   for (const text of texts) {
     if (!text) continue;
+    // "Manchester, PA" or "Cambridge, MA 02139" is the US, not a British city of the same name.
+    const state = /,\s*([A-Z]{2})(?:\s+\d{5})?\s*(?:$|[,;(|])/.exec(text);
+    if (state?.[1] && US_STATES.has(state[1])) return "US";
     const t = ` ${text.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ")} `;
     for (const [alias, code] of COUNTRY_ALIASES) if (t.includes(` ${alias} `)) return code;
   }

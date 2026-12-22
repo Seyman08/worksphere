@@ -14,6 +14,7 @@ export type PublicListing = {
   salary_currency: string | null;
   salary_period: string | null;
   excerpt: string | null;
+  source_key: string | null;
   total_count: number;
 };
 
@@ -47,10 +48,35 @@ export async function searchPublicJobs({ q, where, page }: ReturnType<typeof par
     p_arrangements: place?.remote ? ["remote"] : null,
     p_countries: place?.countries ? [...place.countries] : null,
     p_sort: q ? "relevance" : "newest",
-    p_limit: PUBLIC_PAGE_SIZE,
-    p_offset: (page - 1) * PUBLIC_PAGE_SIZE,
+    p_limit: PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES,
+    p_offset: 0,
   });
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as PublicListing[];
-  return { rows, total: rows[0]?.total_count ?? 0 };
+  const all = (data ?? []) as PublicListing[];
+  // A typed search keeps its best-first order; the plain list is mixed so one big batch can't fill it.
+  const ordered = q ? all : mixSources(all);
+  const start = (page - 1) * PUBLIC_PAGE_SIZE;
+  return { rows: ordered.slice(start, start + PUBLIC_PAGE_SIZE), total: all[0]?.total_count ?? 0, shown: all.length };
+}
+
+/** Takes one job from each source in turn, and never the same company twice in a row. */
+export function mixSources<T extends { source_key: string | null; organisation_name: string | null }>(rows: T[]): T[] {
+  const queues = new Map<string, T[]>();
+  for (const r of rows) {
+    const k = r.source_key ?? "";
+    const q = queues.get(k);
+    if (q) q.push(r);
+    else queues.set(k, [r]);
+  }
+  const out: T[] = [];
+  const lists = [...queues.values()];
+  while (out.length < rows.length) {
+    for (const list of lists) {
+      if (!list.length) continue;
+      const last = out[out.length - 1]?.organisation_name;
+      const i = list.findIndex((r) => !r.organisation_name || r.organisation_name !== last);
+      out.push(...list.splice(i === -1 ? 0 : i, 1));
+    }
+  }
+  return out;
 }

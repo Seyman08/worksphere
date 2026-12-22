@@ -13,7 +13,8 @@ const ARRANGEMENT: Record<string, string> = { remote: "Remote", hybrid: "Hybrid"
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<Metadata> {
   const { q, where } = parsePublicSearch(await searchParams);
   const place = where ? PLACES[where].label : null;
-  const title = q ? `${q} jobs${place ? ` in ${place}` : ""}` : place ? `Open jobs in ${place}` : "Open jobs";
+  const inPlace = where === "remote" ? " (remote)" : place ? ` in ${place}` : "";
+  const title = q ? `${q} jobs${inPlace}` : where === "remote" ? "Open remote jobs" : place ? `Open jobs in ${place}` : "Open jobs";
   return {
     title,
     description: "Search jobs, freelance work and internships that are checked open, in Nigeria, across Africa, the UK and remote.",
@@ -37,7 +38,7 @@ export default async function PublicJobsPage({ searchParams }: { searchParams: P
   const [user, result] = await Promise.all([getCurrentUser().catch(() => null), searchPublicJobs(params).catch(() => null)]);
   const rows = result?.rows ?? [];
   const total = result?.total ?? 0;
-  const pages = Math.min(PUBLIC_MAX_PAGES, Math.ceil(total / PUBLIC_PAGE_SIZE));
+  const pages = Math.min(PUBLIC_MAX_PAGES, Math.ceil((result?.shown ?? 0) / PUBLIC_PAGE_SIZE));
 
   return (
     <div className="min-h-dvh">
@@ -95,12 +96,13 @@ export default async function PublicJobsPage({ searchParams }: { searchParams: P
         ) : (
           <>
             <p className="mt-6 text-sm font-bold text-ink-soft">
-              {total.toLocaleString("en-GB")} open {total === 1 ? "job" : "jobs"}
+              {total > 1000 ? "1,000+" : total.toLocaleString("en-GB")} open {total === 1 ? "job" : "jobs"}
             </p>
             <ul className="mt-3 space-y-3">
               {rows.map((r) => {
                 const pay = formatPay(r.salary_min, r.salary_max, r.salary_currency, r.salary_period);
-                const place = [r.location_text, ARRANGEMENT[r.arrangement]].filter(Boolean).join(" · ");
+                const how = ARRANGEMENT[r.arrangement] ?? "";
+                const place = [r.location_text, r.location_text?.toLowerCase().includes(how.toLowerCase()) ? "" : how].filter(Boolean).join(" · ");
                 return (
                   <li key={r.id}>
                     <Link href={`/jobs/${r.id}`} className="block rounded-2xl bg-surface p-4 hover:ring-2 hover:ring-brand-200 sm:p-5">

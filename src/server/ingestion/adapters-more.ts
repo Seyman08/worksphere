@@ -39,6 +39,19 @@ const AFRICA_COUNTRIES: [string, number][] = [["NG", 5], ["KE", 3], ["ZA", 3], [
 
 const unix = (s: number | null | undefined) => (s && s > 0 ? new Date(s * 1000).toISOString() : null);
 
+const AFRICA_ORDER = AFRICA_COUNTRIES.map(([cc]) => cc);
+
+/**
+ * The country to file a remote job under. One allowed country is that country.
+ * When several are allowed and one is African, it goes under that one (Nigeria
+ * first), so people filtering by Nigeria or Africa see remote jobs open to them.
+ */
+export function himalayasCountry(restrictions: { alpha2?: string | null }[]): string | null {
+  const codes = restrictions.map((r) => r.alpha2?.toUpperCase()).filter((c): c is string => Boolean(c && /^[A-Z]{2}$/.test(c)));
+  if (codes.length === 1) return codes[0] ?? null;
+  return AFRICA_ORDER.find((cc) => codes.includes(cc)) ?? null;
+}
+
 export const himalayas: SourceAdapter = {
   key: "himalayas",
   completeFeed: false,
@@ -108,7 +121,7 @@ export const himalayas: SourceAdapter = {
         descriptionHtml: j.description ?? j.excerpt ?? null,
         locationText: places.length ? `Remote (${places.slice(0, 4).join(", ")})` : "Remote (worldwide)",
         remote: true,
-        countryHint: places.length === 1 ? (j.locationRestrictions?.[0]?.alpha2 ?? null) : null,
+        countryHint: himalayasCountry(j.locationRestrictions ?? []),
         employmentTypeText: j.employmentType ?? null,
         seniorityText: Array.isArray(j.seniority) ? (j.seniority[0] ?? null) : (j.seniority ?? null),
         tags: j.categories ?? [],

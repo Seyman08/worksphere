@@ -61,7 +61,8 @@ export default async function PublicJobPage({ params }: { params: Promise<{ id: 
   if (!job) notFound();
   const hosted = job.source_key === "worksphere";
   const pay = job.salary ? formatPay(job.salary.min, job.salary.max, job.salary.currency, job.salary.period) : null;
-  const place = [job.location_text, ARRANGEMENT[job.arrangement]].filter(Boolean).join(" · ");
+  const how = ARRANGEMENT[job.arrangement] ?? "";
+  const place = [job.location_text, job.location_text?.toLowerCase().includes(how.toLowerCase()) ? "" : how].filter(Boolean).join(" · ");
   const ld = jobPostingJson(job);
   const inApp = `/discover/${job.id}`;
   const description = cleanDescription(job.description);
