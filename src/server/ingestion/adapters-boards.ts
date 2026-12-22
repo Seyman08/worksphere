@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { httpUrlOrNull, isoOrNull, periodFromText, positiveOrNull } from "./normalise";
+import { rotatingTerms } from "@/lib/job-titles";
 import type { ParsedListing, SourceAdapter } from "./types";
 
 /**
@@ -18,9 +19,16 @@ export const DEFAULT_QUERIES = [
   "HR", "recruiter", "nurse", "teacher", "bar staff", "hospitality", "retail", "warehouse", "driver", "graduate", "internship",
 ];
 
-function queries(config: Record<string, unknown>): string[] {
+/**
+ * Search words for a run: the ones given (someone's own roles, or a search),
+ * else a rotating slice of every kind of job (see job-titles.ts), sized for
+ * each site's limits. config.perRun overrides the slice size.
+ */
+function queries(config: Record<string, unknown>, perRun = 40): string[] {
   const q = Array.isArray(config.queries) ? config.queries.filter((x): x is string => typeof x === "string" && x.trim().length > 1) : [];
-  return (q.length ? q : DEFAULT_QUERIES).slice(0, 60);
+  if (q.length) return q.slice(0, 60);
+  const size = typeof config.perRun === "number" && config.perRun > 0 ? Math.min(config.perRun, 200) : perRun;
+  return rotatingTerms(size);
 }
 
 function locations(config: Record<string, unknown>, fallback: string[]): string[] {
@@ -182,7 +190,7 @@ export const reed: SourceAdapter = {
   async fetchListings(config, fetchJson, log, fail) {
     const auth = `Basic ${Buffer.from(`${process.env.REED_API_KEY}:`).toString("base64")}`;
     const items: unknown[] = [];
-    for (const q of queries(config)) {
+    for (const q of queries(config, 50)) {
       try {
         const data = (await fetchJson(`https://www.reed.co.uk/api/1.0/search?keywords=${encodeURIComponent(q)}&resultsToTake=100`, { headers: { Authorization: auth } })) as { results?: unknown[] };
         if (Array.isArray(data?.results)) items.push(...data.results);
@@ -253,7 +261,7 @@ export const adzuna: SourceAdapter = {
     const out: ParsedListing[] = [];
     let invalid = 0;
     for (const country of countries) {
-      for (const q of queries(config)) {
+      for (const q of queries(config, 12)) {
         const url = new URL(`https://api.adzuna.com/v1/api/jobs/${country}/search/1`);
         url.searchParams.set("app_id", process.env.ADZUNA_APP_ID!);
         url.searchParams.set("app_key", process.env.ADZUNA_APP_KEY!);
@@ -337,7 +345,7 @@ export const jooble: SourceAdapter = {
     const out: ParsedListing[] = [];
     let invalid = 0;
     for (const location of locations(config, ["United Kingdom", "Nigeria", "Remote"])) {
-      for (const q of queries(config)) {
+      for (const q of queries(config, 20)) {
         try {
           const data = (await fetchJson(`https://jooble.org/api/${key}`, { method: "POST", body: { keywords: q, location: location === "Remote" ? "" : location, page: 1 } })) as { jobs?: unknown[] };
           const r = collect(Array.isArray(data?.jobs) ? data.jobs : [], joobleJob, (j) => {

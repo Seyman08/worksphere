@@ -13,7 +13,8 @@ import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { MATCH_POOL, SORTS, describeSearch, effectiveSort, parseDiscoverParams, toQueryString, type DiscoverParams } from "@/lib/discovery-params";
 import { createClient } from "@/lib/supabase/server";
-import { searchOpportunities } from "@/server/discovery";
+import { loadMatchProfile, searchOpportunities } from "@/server/discovery";
+import { SearchSuggest } from "@/components/discover/search-suggest";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { querySearchRunning, searchSitesForQuery } from "@/server/ingestion/profile-search";
@@ -30,7 +31,11 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   const sort = effectiveSort(params);
 
   const supabase = await createClient();
-  const { data: sources } = await supabase.from("opportunity_sources").select("key, name, status, last_success_at").order("name");
+  const [{ data: sources }, roles] = await Promise.all([
+    supabase.from("opportunity_sources").select("key, name, status, last_success_at").order("name"),
+    // The person's own roles, offered first in the search suggestions.
+    loadMatchProfile(user.id).then((p) => p.preferredTitles.slice(0, 5)).catch(() => [] as string[]),
+  ]);
   const liveSources = (sources ?? []).filter((s) => s.status === "active" && s.key !== "user_submitted");
   const neverSynced = liveSources.every((s) => !s.last_success_at);
   const filtersActive = toQueryString({ ...params, q: "", sort: null, page: 1 }) !== "";
@@ -57,17 +62,15 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
       />
 
       <form method="get" action="/discover" className="mb-6 flex flex-col gap-2 sm:flex-row" role="search">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden />
-          <input
-            name="q"
-            type="search"
-            defaultValue={params.q}
-            placeholder="Job title, skill or company"
-            aria-label="Search opportunities"
-            className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm focus-visible:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-200"
-          />
-        </div>
+        <SearchSuggest
+          key={params.q}
+          defaultValue={params.q}
+          roles={roles}
+          placeholder="Job title, skill or company"
+          ariaLabel="Search opportunities"
+          className="flex-1"
+          inputClassName="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-base sm:text-sm focus-visible:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-200"
+        />
         {/* Keep current filters when searching. */}
         {[...new URLSearchParams(toQueryString({ ...params, q: "", sort: null, page: 1 }))].map(([k, v], i) => (
           <input key={`${k}-${i}`} type="hidden" name={k} value={v} />

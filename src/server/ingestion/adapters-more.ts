@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { httpUrlOrNull, isoOrNull, positiveOrNull } from "./normalise";
-import { DEFAULT_QUERIES } from "./adapters-boards";
+import { rotatingTerms } from "@/lib/job-titles";
 import { eachLimit } from "./concurrency";
 import type { ParsedListing, SourceAdapter } from "./types";
 
@@ -60,7 +60,7 @@ export const himalayas: SourceAdapter = {
       }
     }
     // Plus each search word (people's own roles first).
-    const qs = Array.isArray(config.queries) && config.queries.length ? (config.queries as string[]) : DEFAULT_QUERIES;
+    const qs = Array.isArray(config.queries) && config.queries.length ? (config.queries as string[]) : rotatingTerms(30);
     for (const q of qs.slice(0, 40)) {
       try {
         raw.push(...(await get(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}&sort=recent&page=1`)));

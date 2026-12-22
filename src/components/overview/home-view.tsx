@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Compass, Search, ArrowRight } from "lucide-react";
 import { SaveButton } from "@/components/discover/save-button";
 import { SearchingRefresh } from "./searching-refresh";
+import { SearchSuggest } from "@/components/discover/search-suggest";
 import { payFor } from "@/components/discover/opportunity-card";
 import { CountUp } from "@/components/motion/count-up";
 import { LocalTime } from "@/components/motion/local-time";
@@ -91,9 +92,12 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-5">
         {top}
         {/* Welcome and search */}
-        <section className="relative overflow-hidden rounded-[1.75rem] bg-brand-600 p-5 text-white sm:rounded-[2rem] sm:p-8 lg:col-span-6">
-          <div aria-hidden className="absolute -right-10 -top-10 size-36 rounded-full bg-brand-500 sm:-right-12 sm:-top-12 sm:size-56" />
-          <div aria-hidden className="absolute -bottom-20 right-16 hidden size-44 rounded-full bg-brand-700 sm:block" />
+        <section className="relative z-20 rounded-[1.75rem] bg-brand-600 p-5 text-white sm:rounded-[2rem] sm:p-8 lg:col-span-6">
+          {/* Circles are clipped to the card; the search suggestions aren't. */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+            <div className="absolute -right-10 -top-10 size-36 rounded-full bg-brand-500 sm:-right-12 sm:-top-12 sm:size-56" />
+            <div className="absolute -bottom-20 right-16 hidden size-44 rounded-full bg-brand-700 sm:block" />
+          </div>
           <div className="relative">
             <p className="text-xs font-extrabold text-white/85 sm:text-sm">
               {data.greeting}
@@ -102,7 +106,14 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
             <h1 className="mt-0.5 text-xl font-black leading-tight sm:mt-1 sm:text-4xl">Let&apos;s land this one.</h1>
             <form action="/discover" method="get" role="search" className="mt-3 flex h-11 w-full max-w-lg items-center gap-2 rounded-full bg-white pl-3.5 pr-1 text-[#12193a] sm:mt-5 sm:h-14 sm:pl-5 sm:pr-1.5">
               <Search className="size-4 shrink-0 text-[#56608a] sm:size-5" aria-hidden />
-              <input name="q" type="search" aria-label="Search jobs" placeholder="What job are you after?" className="min-w-0 flex-1 bg-transparent text-base font-semibold text-[#12193a] outline-none placeholder:text-[0.8125rem] placeholder:font-semibold placeholder:text-[#6b759c] sm:placeholder:text-base" />
+              <SearchSuggest
+                ariaLabel="Search jobs"
+                placeholder="What job are you after?"
+                roles={data.roles ?? []}
+                icon={false}
+                className="min-w-0 flex-1"
+                inputClassName="w-full bg-transparent text-base font-semibold text-[#12193a] outline-none placeholder:text-[0.8125rem] placeholder:font-semibold placeholder:text-[#6b759c] sm:placeholder:text-base"
+              />
               <button type="submit" aria-label="Search" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#12193a] text-sm font-black text-white transition-transform active:scale-95 sm:h-11 sm:w-auto sm:px-5">
                 <ArrowRight className="size-4 sm:hidden" aria-hidden />
                 <span className="hidden sm:inline">Search</span>
