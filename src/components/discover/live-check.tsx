@@ -16,12 +16,15 @@ export function LiveCheck({
   result,
   liveBoard,
   boardSeenAt,
+  listedOn,
 }: {
   opportunityId: string;
   checkedAt: string | null;
   result: string | null;
   liveBoard: boolean;
   boardSeenAt: string | null;
+  /** Name of the feed it's listed on, when that isn't the employer's own board. */
+  listedOn?: string;
 }) {
   const router = useRouter();
   const lastOpenAt = result === "open" ? checkedAt : null;
@@ -58,7 +61,7 @@ export function LiveCheck({
       <p className="flex items-center gap-1.5 text-xs font-extrabold text-success-600" role="status">
         <CircleCheck className="size-3.5 shrink-0" aria-hidden />
         {liveBoard
-          ? `On the employer's live jobs board${state.at ? ` (seen ${relativeDate(state.at)?.toLowerCase()})` : ""}`
+          ? `${listedOn ? `Listed on ${listedOn}` : "On the employer's live jobs board"}${state.at ? ` (seen ${relativeDate(state.at)?.toLowerCase()})` : ""}`
           : `Checked ${state.now ? "just now" : relativeDate(state.at)?.toLowerCase() ?? "recently"}: still open on the employer's site`}
       </p>
     );

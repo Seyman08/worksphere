@@ -228,7 +228,16 @@ export default async function OpportunityPage({ params, searchParams }: { params
                 result={opp.liveness_result ?? null}
                 liveBoard={LIVE_BOARD_SOURCES.includes(source?.key ?? "")}
                 boardSeenAt={opp.last_verified_at ?? null}
+                listedOn={source?.key === "himalayas" ? "Himalayas" : undefined}
               />
+            ) : null}
+            {source?.key === "himalayas" ? (
+              <p className="mt-1 text-xs font-bold text-ink-soft">
+                Job data from{" "}
+                <a href="https://himalayas.app" target="_blank" rel="noopener" className="underline hover:text-ink">
+                  Himalayas
+                </a>
+              </p>
             ) : null}
           </header>
 

@@ -1,0 +1,179 @@
+import { z } from "zod";
+import { httpUrlOrNull, isoOrNull, positiveOrNull } from "./normalise";
+import { DEFAULT_QUERIES } from "./adapters-boards";
+import { eachLimit } from "./concurrency";
+import type { ParsedListing, SourceAdapter } from "./types";
+
+/**
+ * Himalayas (free public remote-jobs API) and Workable (each company's public
+ * jobs board). Both are published by their owners for job sites to use.
+ */
+
+const str = z.string().nullish();
+
+// ---------------------------------------------------------------------------
+// Himalayas — https://himalayas.app/docs/remote-jobs-api
+// Rules: credit Himalayas visibly, send applicants to `applicationLink`,
+// don't open their job pages (their feed only lists open jobs), poll ≤ daily.
+// ---------------------------------------------------------------------------
+const himalayasJob = z.object({
+  guid: z.string().min(1),
+  title: z.string().min(1),
+  companyName: str,
+  applicationLink: z.string(),
+  pubDate: z.number().nullish(),
+  expiryDate: z.number().nullish(),
+  locationRestrictions: z.array(z.object({ alpha2: str, name: str }).passthrough()).nullish(),
+  minSalary: z.number().nullish(),
+  maxSalary: z.number().nullish(),
+  currency: str,
+  description: str,
+  excerpt: str,
+  employmentType: str,
+  seniority: z.union([z.string(), z.array(z.string())]).nullish(),
+  categories: z.array(z.string()).nullish(),
+});
+
+const unix = (s: number | null | undefined) => (s && s > 0 ? new Date(s * 1000).toISOString() : null);
+
+export const himalayas: SourceAdapter = {
+  key: "himalayas",
+  completeFeed: false,
+  maxAgeDays: 3,
+  async fetchListings(config, fetchJson, log, fail) {
+    const raw: unknown[] = [];
+    const get = async (url: string) => {
+      const data = (await fetchJson(url)) as { jobs?: unknown[] };
+      return Array.isArray(data?.jobs) ? data.jobs : [];
+    };
+    // Newest jobs across every kind of remote work (skipped for one person's search).
+    let offset = 0;
+    for (let page = 0; page < (config.searchOnly ? 0 : 15); page++) {
+      try {
+        const jobs = await get(`https://himalayas.app/jobs/api?limit=100&offset=${offset}`);
+        raw.push(...jobs);
+        if (!jobs.length) break;
+        offset += jobs.length;
+      } catch (e) {
+        (fail ?? log)(`Himalayas browse: ${(e as Error).message}`);
+        break;
+      }
+    }
+    // Plus each search word (people's own roles first).
+    const qs = Array.isArray(config.queries) && config.queries.length ? (config.queries as string[]) : DEFAULT_QUERIES;
+    for (const q of qs.slice(0, 40)) {
+      try {
+        raw.push(...(await get(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(q)}&sort=recent&page=1`)));
+      } catch (e) {
+        (fail ?? log)(`Himalayas "${q}": ${(e as Error).message}`);
+        if (/ 429 /.test(` ${(e as Error).message} `)) break;
+      }
+    }
+    const out: ParsedListing[] = [];
+    let invalid = 0;
+    for (const item of raw) {
+      const p = himalayasJob.safeParse(item);
+      const j = p.success ? p.data : null;
+      const link = j ? httpUrlOrNull(j.applicationLink) : null;
+      if (!j || !link) {
+        invalid++;
+        continue;
+      }
+      const expires = unix(j.expiryDate);
+      if (expires && Date.parse(expires) < Date.now()) continue;
+      const places = (j.locationRestrictions ?? []).map((l) => l.name).filter((n): n is string => Boolean(n));
+      out.push({
+        externalId: j.guid,
+        externalUrl: link,
+        title: j.title,
+        organisationName: j.companyName ?? null,
+        descriptionHtml: j.description ?? j.excerpt ?? null,
+        locationText: places.length ? `Remote (${places.slice(0, 4).join(", ")})` : "Remote (worldwide)",
+        remote: true,
+        countryHint: places.length === 1 ? (j.locationRestrictions?.[0]?.alpha2 ?? null) : null,
+        employmentTypeText: j.employmentType ?? null,
+        seniorityText: Array.isArray(j.seniority) ? (j.seniority[0] ?? null) : (j.seniority ?? null),
+        tags: j.categories ?? [],
+        salary: j.minSalary || j.maxSalary ? { min: positiveOrNull(j.minSalary), max: positiveOrNull(j.maxSalary), currency: j.currency ?? null, period: "year" } : null,
+        publishedAt: unix(j.pubDate),
+        expiresAt: expires,
+        originalUrl: link,
+        applyUrl: link,
+        raw: j,
+      });
+    }
+    if (invalid) log(`Himalayas: skipped ${invalid} malformed listing(s)`);
+    return out;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Workable — https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true
+// One call returns every published job at that company.
+// ---------------------------------------------------------------------------
+const workableJob = z.object({
+  title: z.string().min(1),
+  shortcode: z.string().min(1),
+  employment_type: str,
+  telecommuting: z.boolean().nullish(),
+  department: str,
+  url: str,
+  application_url: str,
+  shortlink: str,
+  published_on: str,
+  created_at: str,
+  country: str,
+  city: str,
+  state: str,
+  description: str,
+  industry: str,
+  locations: z.array(z.object({ country: str, countryCode: str, city: str, region: str }).passthrough()).nullish(),
+});
+
+export const workable: SourceAdapter = {
+  key: "workable",
+  completeFeed: true,
+  maxAgeDays: 0,
+  async fetchListings(config, fetchJson, log, fail) {
+    const accounts = (Array.isArray(config.accounts) ? config.accounts : [])
+      .map((a) => (typeof a === "string" ? { id: a } : (a as { id?: string; name?: string })))
+      .filter((a): a is { id: string; name?: string } => typeof a?.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(a.id));
+    const out: ParsedListing[] = [];
+    await eachLimit(accounts, 8, async (acct) => {
+      try {
+        const data = (await fetchJson(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(acct.id)}?details=true`)) as { name?: string; jobs?: unknown[] };
+        const jobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, 500) : [];
+        for (const item of jobs) {
+          const p = workableJob.safeParse(item);
+          if (!p.success) continue;
+          const j = p.data;
+          const url = httpUrlOrNull(j.url) ?? httpUrlOrNull(j.shortlink) ?? httpUrlOrNull(`https://apply.workable.com/${acct.id}/j/${j.shortcode}/`);
+          if (!url) continue;
+          const loc = j.locations?.[0];
+          const city = j.city ?? loc?.city ?? null;
+          const country = j.country ?? loc?.country ?? null;
+          out.push({
+            externalId: `${acct.id}:${j.shortcode}`,
+            externalUrl: url,
+            title: j.title,
+            organisationName: data.name ?? acct.name ?? acct.id,
+            descriptionHtml: j.description ?? null,
+            locationText: [city, j.state, country].filter(Boolean).join(", ") || null,
+            remote: j.telecommuting ?? null,
+            city,
+            countryHint: loc?.countryCode ?? null,
+            employmentTypeText: j.employment_type ?? null,
+            industry: j.industry ?? j.department ?? null,
+            publishedAt: isoOrNull(j.published_on) ?? isoOrNull(j.created_at),
+            originalUrl: url,
+            applyUrl: httpUrlOrNull(j.application_url) ?? url,
+            raw: j,
+          });
+        }
+      } catch (e) {
+        (fail ?? log)(`Workable/${acct.id}: ${(e as Error).message}`, acct.id);
+      }
+    });
+    return out;
+  },
+};

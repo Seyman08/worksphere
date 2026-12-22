@@ -5,8 +5,16 @@
   ],
   "crons": [
     {
-      "path": "/api/cron/ingest",
+      "path": "/api/cron/ingest?group=feeds",
       "schedule": "17 6 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?group=boards",
+      "schedule": "47 6 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?group=boards&run=2",
+      "schedule": "47 18 * * *"
     },
     {
       "path": "/api/cron/reminders",

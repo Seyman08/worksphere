@@ -2,10 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { withJobLog } from "@/server/jobs";
+import { discoverCompanyBoards } from "@/server/ingestion/discover-boards";
 import { runIngestion } from "@/server/ingestion/run";
 import { runJobAlerts } from "@/server/alerts/run";
 
 export const dynamic = "force-dynamic";
+
+const BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workable"];
+const FEED_SOURCES = ["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "himalayas"];
 export const maxDuration = 300;
 
 function authorised(request: NextRequest): boolean {
@@ -21,7 +25,11 @@ export async function GET(request: NextRequest) {
   if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set" }, { status: 503 });
   if (!authorised(request)) return NextResponse.json({ error: "Unauthorised" }, { status: 401 });
   try {
-    const results = await withJobLog("ingest", () => runIngestion());
+    // Two groups so each fits in one run: job sites ("feeds") and company boards.
+    const group = request.nextUrl.searchParams.get("group");
+    const only = group === "boards" ? BOARD_SOURCES : group === "feeds" ? FEED_SOURCES : undefined;
+    if (group === "boards") await withJobLog("discover_boards", () => discoverCompanyBoards(createAdminClient())).catch(() => null);
+    const results = await withJobLog("ingest", () => runIngestion({ only }));
     // New listings are in: tell people whose alerts match.
     const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
     // Worksphere job posts past their 30 days come down.

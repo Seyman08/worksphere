@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { httpUrlOrNull, isoOrNull, periodFromText, positiveOrNull } from "./normalise";
 import { adzuna, arbeitnow, arbeitnowUk, jooble, reed, remotive } from "./adapters-boards";
+import { himalayas, workable } from "./adapters-more";
+import { eachLimit } from "./concurrency";
 import type { FetchJson, ParsedListing, SourceAdapter } from "./types";
 
 /**
@@ -11,6 +13,9 @@ import type { FetchJson, ParsedListing, SourceAdapter } from "./types";
 const str = z.string().nullish();
 const MAX_PER_BOARD = 500;
 const SR_MAX_PER_COMPANY = 100;
+/** Company boards loaded at once (there can be hundreds). */
+const BOARD_CONCURRENCY = 8;
+
 
 function validListings(items: unknown[], schema: z.ZodType, map: (r: never) => ParsedListing | null, log: (m: string) => void, label: string) {
   const out: ParsedListing[] = [];
@@ -187,7 +192,7 @@ export const greenhouse: SourceAdapter = {
   maxAgeDays: 0,
   async fetchListings(config, fetchJson, log, fail) {
     const out: ParsedListing[] = [];
-    for (const board of boardList(config, "boards")) {
+    await eachLimit(boardList(config, "boards"), BOARD_CONCURRENCY, async (board) => {
       out.push(...(await perBoard(`Greenhouse/${board.id}`, fail, log, async () => {
       const data = (await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board.id)}/jobs?content=true`)) as { jobs?: unknown[] };
       const jobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, MAX_PER_BOARD) : [];
@@ -212,7 +217,7 @@ export const greenhouse: SourceAdapter = {
         }, log, `Greenhouse/${board.id}`)
       );
       })));
-    }
+    });
     return out;
   },
 };
@@ -242,7 +247,7 @@ export const lever: SourceAdapter = {
   maxAgeDays: 0,
   async fetchListings(config, fetchJson, log, fail) {
     const out: ParsedListing[] = [];
-    for (const site of boardList(config, "sites")) {
+    await eachLimit(boardList(config, "sites"), BOARD_CONCURRENCY, async (site) => {
       out.push(...(await perBoard(`Lever/${site.id}`, fail, log, async () => {
       const host = site.region === "eu" ? "api.eu.lever.co" : "api.lever.co";
       const data = await fetchJson(`https://${host}/v0/postings/${encodeURIComponent(site.id)}?mode=json`);
@@ -279,7 +284,7 @@ export const lever: SourceAdapter = {
         }, log, `Lever/${site.id}`)
       );
       })));
-    }
+    });
     return out;
   },
 };
@@ -317,7 +322,7 @@ export const ashby: SourceAdapter = {
   maxAgeDays: 0,
   async fetchListings(config, fetchJson, log, fail) {
     const out: ParsedListing[] = [];
-    for (const board of boardList(config, "boards")) {
+    await eachLimit(boardList(config, "boards"), BOARD_CONCURRENCY, async (board) => {
       out.push(...(await perBoard(`Ashby/${board.id}`, fail, log, async () => {
       const data = (await fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(board.id)}?includeCompensation=true`)) as { jobs?: unknown[] };
       const jobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, MAX_PER_BOARD) : [];
@@ -353,7 +358,7 @@ export const ashby: SourceAdapter = {
         }, log, `Ashby/${board.id}`)
       );
       })));
-    }
+    });
     return out;
   },
 };
@@ -383,7 +388,7 @@ export const smartRecruiters: SourceAdapter = {
   maxAgeDays: 0,
   async fetchListings(config, fetchJson, log, fail) {
     const out: ParsedListing[] = [];
-    for (const company of boardList(config, "companies")) {
+    await eachLimit(boardList(config, "companies"), BOARD_CONCURRENCY, async (company) => {
       out.push(...(await perBoard(`SmartRecruiters/${company.id}`, fail, log, async () => {
       const base = `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(company.id)}/postings`;
       const ids: string[] = [];
@@ -423,7 +428,7 @@ export const smartRecruiters: SourceAdapter = {
         }, log, `SmartRecruiters/${company.id}`)
       );
       })));
-    }
+    });
     return out;
   },
 };
@@ -441,6 +446,8 @@ export const ADAPTERS: Record<string, SourceAdapter> = {
   lever,
   ashby,
   smartrecruiters: smartRecruiters,
+  workable,
+  himalayas,
 };
 
 export type { FetchJson };

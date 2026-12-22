@@ -6,10 +6,11 @@ import { checkJobUrl } from "./check";
 type Row = { id: string; apply_url: string | null; original_url: string | null };
 
 /**
- * Company job boards whose feeds only ever list open jobs: being in today's
- * feed is the proof, so their listings aren't page-checked.
+ * Feeds that only ever list open jobs (company boards, and Himalayas, which
+ * also asks us not to open its job pages): being in today's feed is the proof,
+ * so their listings aren't page-checked.
  */
-export const LIVE_BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters"];
+export const LIVE_BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workable", "himalayas"];
 
 /** Saves a check. A closed job is taken off Worksphere for good ("removed" isn't brought back by imports). */
 export async function saveLiveness(admin: SupabaseClient, id: string, l: Liveness) {

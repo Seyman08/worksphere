@@ -8,7 +8,7 @@ import { toIngestItem } from "./transform";
 import type { FetchJson, IngestItem } from "./types";
 
 /** Job search APIs that take search words: asked directly for people's own roles. */
-export const SEARCH_SOURCES = ["reed", "adzuna", "jooble"];
+export const SEARCH_SOURCES = ["reed", "adzuna", "jooble", "himalayas"];
 const ADZUNA_COUNTRIES = new Set(["gb", "us", "ca", "au", "de", "fr", "nl", "in", "sg", "za", "nz", "pl", "it", "es", "br", "mx", "at", "be", "ch"]);
 
 function countryName(code: string | null): string | null {
@@ -52,7 +52,7 @@ export async function searchJobsForRoles(
       const adapter = ADAPTERS[src.key as string];
       if (!adapter || src.status !== "active" || missingEnv(src.key as string).length) return;
       counts.sources++;
-      const config: Record<string, unknown> = { ...((src.config as Record<string, unknown>) ?? {}), queries: roles };
+      const config: Record<string, unknown> = { ...((src.config as Record<string, unknown>) ?? {}), queries: roles, searchOnly: true };
       if (src.key === "adzuna") config.locations = [ADZUNA_COUNTRIES.has(cc) ? cc : "gb"];
       if (src.key === "jooble") config.locations = [...new Set([countryName(opts.country ?? null) ?? "United Kingdom", "Remote"])];
       try {
