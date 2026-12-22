@@ -153,12 +153,38 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
-  /* Phones: a slightly smaller scale, like a native app. A percentage, so it
-     still follows the phone's own text-size setting. */
-  @media (max-width: 639px) {
+  /* Phones and small tablets: the phone's own font at the size the person set
+     on their phone (100% = their setting), like a native app. Desktop keeps Nunito. */
+  @media (max-width: 767px) {
     html {
-      font-size: 93.75%;
+      font-size: 100%;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     }
+  }
+  /* Nothing may push the page sideways on any screen; long words and links wrap. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+  body {
+    overflow-wrap: break-word;
+  }
+  img,
+  video,
+  svg,
+  canvas {
+    max-width: 100%;
+  }
+  input,
+  select,
+  textarea {
+    min-width: 0;
+  }
+  /* A grid with no columns set for this screen size gets one column that can
+     never be wider than the screen (so a wide child can't stretch the page).
+     Column utilities (sm:grid-cols-2…) still take over where they're set. */
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
   }
   body {
     @apply bg-canvas font-sans font-medium text-ink antialiased;
@@ -166,6 +192,13 @@
 }
 
 @layer utilities {
+  /* Side-scrolling rows (chips, job cards) without a visible scrollbar. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
   /* Loading placeholder: a soft light sweeping across. */
   .skeleton {
     background-color: var(--color-muted);

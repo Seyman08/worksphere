@@ -52,16 +52,18 @@ export async function WeekAndTools({ userId }: { userId: string }) {
     .eq("user_id", userId)
     .is("deleted_at", null)
     .or(`applied_at.gte.${monday.toISOString()},proposal_submitted_at.gte.${monday.toISOString()}`);
-  const done = count ?? 0;
+  return <WeekAndToolsView done={count ?? 0} day={Math.floor(new Date().getTime() / 86_400_000)} />;
+}
+
+export function WeekAndToolsView({ done, day }: { done: number; day: number }) {
   const pct = Math.min(100, Math.round((done / WEEKLY_GOAL) * 100));
-  const tip = TIPS[Math.floor(new Date().getTime() / 86_400_000) % TIPS.length]!;
+  const tip = TIPS[day % TIPS.length]!;
   const tools = [
     { label: "Write a cover letter", href: "/assistant", icon: PenLine, tint: "bg-brand-100 text-brand-700" },
     { label: "Upload a CV", href: "/documents", icon: FileUp, tint: "bg-success-50 text-success-900" },
     { label: "Set a job alert", href: "/alerts", icon: BellPlus, tint: "bg-sun text-sun-ink" },
     { label: "Post a job", href: "/hiring/new", icon: Megaphone, tint: "bg-danger-50 text-danger-900" },
   ];
-
   return (
     <>
       <section aria-labelledby="week-goal" className="flex items-center gap-5 rounded-[2rem] bg-surface p-5 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] lg:col-span-5">
@@ -170,13 +172,19 @@ export async function HomeMore({ userId }: { userId: string }) {
     .sort((a, b) => a.deadline_at.localeCompare(b.deadline_at))
     .slice(0, 3);
 
+  return <HomeMoreView fresh={fresh} gigs={gigs} soon={soon} />;
+}
+
+type Soon = { id: string; title: string; organisation_name: string | null; deadline_at: string };
+
+export function HomeMoreView({ fresh, gigs, soon }: { fresh: ScoredRow[]; gigs: ScoredRow[]; soon: Soon[] }) {
   return (
     <>
       {fresh.length ? (
         <section aria-labelledby="fresh" className="lg:col-span-12">
           <SectionHead id="fresh" title="Fresh this week" href="/discover?sort=newest&posted=7" />
           {/* Swipe sideways on a phone; a grid on bigger screens. */}
-          <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+          <ul className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4">
             {fresh.map((r, i) => (
               <li key={r.id} className="w-[70%] shrink-0 snap-start sm:w-auto">
                 <JobCard r={r} i={i} />
