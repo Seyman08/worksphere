@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
+import { publicEnv } from "@/lib/env";
 import { withJobLog } from "@/server/jobs";
 import { discoverCompanyBoards } from "@/server/ingestion/discover-boards";
 import { runIngestion } from "@/server/ingestion/run";
@@ -60,22 +61,26 @@ export async function GET(request: NextRequest) {
     await closeAbandonedRuns().catch(() => null);
     if (group !== "feeds") await withJobLog("discover_boards", () => discoverCompanyBoards(createAdminClient())).catch(() => null);
 
-    const auth = request.headers.get("authorization") ?? "";
-    const origin = request.nextUrl.origin;
-    const settled = await Promise.allSettled(
-      keys.map(async (key) => {
-        const res = await fetch(`${origin}/api/cron/ingest?source=${key}`, {
-          headers: { authorization: auth },
-          cache: "no-store",
-          signal: AbortSignal.timeout(PARENT_WAIT_MS),
-        });
-        const body = (await res.json().catch(() => ({}))) as { results?: unknown[] };
-        return body.results ?? [{ source: key, status: res.ok ? "succeeded" : "failed", message: `HTTP ${res.status}` }];
-      }),
-    );
-    const results = settled.flatMap((r, i) =>
-      r.status === "fulfilled" ? r.value : [{ source: keys[i], status: "running", message: "Still running when this check finished; it saves on its own." }],
-    ) as { source: string; status: string }[];
+    // The public address, not this deployment's own one (Vercel can ask for a login there).
+    const origin = (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : publicEnv.siteUrl).replace(/\/$/, "");
+    const headers: Record<string, string> = { authorization: `Bearer ${process.env.CRON_SECRET}` };
+    if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) headers["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+
+    const results = await withJobLog(`ingest_${group ?? "all"}`, async () => {
+      const settled = await Promise.allSettled(
+        keys.map(async (key) => {
+          const res = await fetch(`${origin}/api/cron/ingest?source=${key}`, { headers, cache: "no-store", signal: AbortSignal.timeout(PARENT_WAIT_MS) });
+          const body = (await res.json().catch(() => ({}))) as { results?: { source: string; status: string; message?: string }[] };
+          return body.results ?? [{ source: key, status: "failed", message: `Could not start: HTTP ${res.status}` }];
+        }),
+      );
+      // Short summary for Admin → Logs: one line per job site.
+      return settled.flatMap((r, i) =>
+        r.status === "fulfilled"
+          ? r.value.map((v) => ({ source: v.source, status: v.status, message: v.message?.slice(0, 160) }))
+          : [{ source: keys[i] ?? "", status: "running", message: `Still running when the check finished (${String(r.reason).slice(0, 80)})` }],
+      );
+    });
 
     // New listings are in: tell people whose alerts match.
     const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
