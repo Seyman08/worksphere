@@ -1,7 +1,13 @@
 /**
  * Provider-neutral LLM access. Server-side only: keys never reach the browser.
- * Configure with one key (GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY),
- * optionally AI_PROVIDER to choose when several are set, and AI_MODEL.
+ *
+ * Set one or more keys: GROQ_API_KEY (Groq, free plan), XAI_API_KEY (Grok),
+ * GEMINI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY.
+ * With several set, each request tries them in turn: if one is out of free
+ * uses, busy, refusing the key or not set up for billing, the next one is
+ * used, so people don't see a failure. AI_PROVIDER picks which goes first.
+ * Models: <PROVIDER>_MODEL (e.g. GROQ_MODEL), or AI_MODEL for the first one.
+ * A Groq key (gsk_…) or Grok key (xai-…) works whichever of the two boxes it's in.
  */
 
 export type AiRequest = {
@@ -16,7 +22,7 @@ export type AiResponse = { text: string; provider: string; model: string; inputT
 
 export class AiNotConfiguredError extends Error {
   constructor() {
-    super("AI isn't set up yet. Add GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY to the server environment.");
+    super("AI isn't set up yet. Add GROQ_API_KEY, XAI_API_KEY or GEMINI_API_KEY to the server environment.");
     this.name = "AiNotConfiguredError";
   }
 }
@@ -28,18 +34,70 @@ export class AiProviderError extends Error {
   }
 }
 
-// "gemini-flash-latest" is Google's alias for its current Flash model.
-const DEFAULT_MODELS = { gemini: "gemini-flash-latest", anthropic: "claude-sonnet-5-5", openai: "gpt-5.4-mini" } as const;
+const DEFAULT_MODELS = {
+  groq: "openai/gpt-oss-120b",
+  xai: "grok-4.3",
+  gemini: "gemini-flash-latest", // Google's alias for its current Flash model
+  openrouter: "openai/gpt-oss-120b:free",
+  anthropic: "claude-sonnet-5-5",
+  openai: "gpt-5.4-mini",
+} as const;
 type ProviderName = keyof typeof DEFAULT_MODELS;
-const ORDER: ProviderName[] = ["gemini", "anthropic", "openai"];
-const KEY_VARS: Record<ProviderName, string> = { gemini: "GEMINI_API_KEY", anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
+const ORDER: ProviderName[] = ["groq", "xai", "gemini", "openrouter", "anthropic", "openai"];
+const KEY_VARS: Record<ProviderName, string> = {
+  groq: "GROQ_API_KEY",
+  xai: "XAI_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  openai: "OPENAI_API_KEY",
+};
+/** Providers that speak the OpenAI chat format, and where. */
+const OPENAI_STYLE: Partial<Record<ProviderName, string>> = {
+  groq: "https://api.groq.com/openai/v1",
+  xai: "https://api.x.ai/v1",
+  openrouter: "https://openrouter.ai/api/v1",
+  openai: "https://api.openai.com/v1",
+};
+/** When a default model has been retired, the best replacement we can find in the provider's own list. */
+const MODEL_PREFERENCE: Partial<Record<ProviderName, RegExp[]>> = {
+  groq: [/gpt-oss-120b/, /llama-4/, /llama-3\.3-70b/, /qwen/, /gpt-oss/, /llama/],
+  xai: [/^grok-\d[\d.]*(-fast)?$/, /^grok-\d/, /^grok/],
+  openrouter: [/:free$/],
+};
 
-export function aiConfig(): { provider: ProviderName; model: string; key: string } | null {
-  const keys = Object.fromEntries(ORDER.map((p) => [p, process.env[KEY_VARS[p]]?.trim() || ""])) as Record<ProviderName, string>;
-  const wanted = process.env.AI_PROVIDER?.trim().toLowerCase() as ProviderName | undefined;
-  const provider = wanted && ORDER.includes(wanted) && keys[wanted] ? wanted : ORDER.find((p) => keys[p]);
-  if (!provider) return null;
-  return { provider, model: process.env.AI_MODEL?.trim() || DEFAULT_MODELS[provider], key: keys[provider] };
+type Config = { provider: ProviderName; model: string; key: string };
+
+/** Which provider a key belongs to, from its look (so a key in the wrong box still works). */
+function ownerOf(key: string): ProviderName | null {
+  if (key.startsWith("gsk_")) return "groq";
+  if (key.startsWith("xai-")) return "xai";
+  if (key.startsWith("sk-or-")) return "openrouter";
+  if (key.startsWith("sk-ant-")) return "anthropic";
+  return null;
+}
+
+/** Every configured provider, in the order requests try them. */
+export function aiConfigs(env: Record<string, string | undefined> = process.env): Config[] {
+  const keys: Partial<Record<ProviderName, string>> = {};
+  for (const p of ORDER) {
+    const key = env[KEY_VARS[p]]?.trim().replace(/^["']|["']$/g, "");
+    if (!key) continue;
+    const real = ownerOf(key) ?? p;
+    if (!keys[real]) keys[real] = key;
+  }
+  const wanted = env.AI_PROVIDER?.trim().toLowerCase() as ProviderName | undefined;
+  const order = wanted && ORDER.includes(wanted) ? [wanted, ...ORDER.filter((p) => p !== wanted)] : ORDER;
+  const list = order.filter((p) => keys[p]);
+  return list.map((provider, i) => ({
+    provider,
+    key: keys[provider]!,
+    model: env[`${provider.toUpperCase()}_MODEL`]?.trim() || (i === 0 ? env.AI_MODEL?.trim() : "") || DEFAULT_MODELS[provider],
+  }));
+}
+
+export function aiConfig(): Config | null {
+  return aiConfigs()[0] ?? null;
 }
 
 export function isAiConfigured(): boolean {
@@ -60,17 +118,105 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    const message = ((data.error as { message?: string } | undefined)?.message ?? `HTTP ${res.status}`).slice(0, 300);
+    const err = data.error as { message?: string } | string | undefined;
+    const message = ((typeof err === "string" ? err : err?.message) ?? `HTTP ${res.status}`).slice(0, 300);
     throw new AiProviderError(message, res.status);
   }
   return data;
 }
 
-export async function generate(req: AiRequest): Promise<AiResponse> {
-  const config = aiConfig();
-  if (!config) throw new AiNotConfiguredError();
-  const maxTokens = req.maxTokens ?? 4000;
+/** Worth trying the next provider: out of free uses, busy, key refused, billing, or the model's gone. */
+function shouldFallBack(e: unknown): boolean {
+  if (!(e instanceof AiProviderError)) return false;
+  if (!e.status) return true; // couldn't reach it
+  return [401, 402, 403, 404, 408, 429, 500, 502, 503, 504].includes(e.status) || /billing|free tier|quota|credit|rate limit|api key|decommission|not found|does not exist/i.test(e.message);
+}
 
+const modelCache = new Map<string, string>();
+
+/** Picks a current model from the provider's own list (used when the default has been retired). */
+async function replacementModel(c: Config): Promise<string | null> {
+  const base = OPENAI_STYLE[c.provider];
+  const prefs = MODEL_PREFERENCE[c.provider];
+  if (!base || !prefs) return null;
+  try {
+    const res = await fetch(`${base}/models`, { headers: { authorization: `Bearer ${c.key}` }, signal: AbortSignal.timeout(10_000) });
+    const data = (await res.json().catch(() => ({}))) as { data?: { id?: string }[] };
+    const ids = (data.data ?? []).map((m) => m.id ?? "").filter((id) => id && !/whisper|tts|guard|embed|image|vision|audio|transcri/i.test(id));
+    for (const re of prefs) {
+      const hit = ids.find((id) => re.test(id));
+      if (hit) return hit;
+    }
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
+async function callOpenAiStyle(c: Config, req: AiRequest, maxTokens: number, json: boolean): Promise<AiResponse> {
+  const base = OPENAI_STYLE[c.provider]!;
+  const headers: Record<string, string> = { authorization: `Bearer ${c.key}` };
+  if (c.provider === "openrouter") Object.assign(headers, { "x-title": "Worksphere" });
+  const data = await post(`${base}/chat/completions`, headers, {
+    model: c.model,
+    ...(c.provider === "openai" ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens * 2 }),
+    temperature: c.provider === "openai" ? undefined : 0.4,
+    messages: [
+      { role: "system", content: req.system + (json ? "\n\nRespond with one JSON object only. No prose before or after it, no code fences." : "") },
+      { role: "user", content: req.prompt },
+    ],
+    ...(json ? { response_format: { type: "json_object" } } : {}),
+  });
+  const choice = (data.choices as { message?: { content?: string } }[] | undefined)?.[0];
+  const usage = data.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
+  const text = choice?.message?.content ?? "";
+  if (!text.trim()) throw new AiProviderError("The AI returned an empty answer.", 502);
+  return { text, provider: c.provider, model: c.model, inputTokens: usage?.prompt_tokens ?? null, outputTokens: usage?.completion_tokens ?? null };
+}
+
+async function callOne(config: Config, req: AiRequest): Promise<AiResponse> {
+  const maxTokens = req.maxTokens ?? 4000;
+  if (OPENAI_STYLE[config.provider]) {
+    const cacheKey = `${config.provider}:${config.model}`;
+    const c = { ...config, model: modelCache.get(cacheKey) ?? config.model };
+    try {
+      return await callOpenAiStyle(c, req, maxTokens, Boolean(req.json));
+    } catch (e) {
+      if (!(e instanceof AiProviderError)) throw e;
+      // JSON mode not supported by this model: ask in words instead.
+      if (req.json && e.status === 400 && /response_format|json/i.test(e.message)) return callOpenAiStyle(c, req, maxTokens, false);
+      // Default model retired: find a current one and remember it.
+      if ((e.status === 404 || /model|decommission|not found|does not exist/i.test(e.message)) && e.status !== 401 && e.status !== 429) {
+        const next = await replacementModel(c);
+        if (next && next !== c.model) {
+          modelCache.set(cacheKey, next);
+          return callOpenAiStyle({ ...c, model: next }, req, maxTokens, Boolean(req.json));
+        }
+      }
+      throw e;
+    }
+  }
+  return callNative(config, req, maxTokens);
+}
+
+export async function generate(req: AiRequest): Promise<AiResponse> {
+  const configs = aiConfigs();
+  if (!configs.length) throw new AiNotConfiguredError();
+  let last: unknown = null;
+  for (const c of configs) {
+    try {
+      return await callOne(c, req);
+    } catch (e) {
+      last = e;
+      if (!shouldFallBack(e)) throw e;
+      console.warn(`[ai] ${c.provider} failed, trying the next one:`, (e as Error).message);
+    }
+  }
+  throw last;
+}
+
+/** Gemini and Anthropic, which have their own formats. */
+async function callNative(config: Config, req: AiRequest, maxTokens: number): Promise<AiResponse> {
   if (config.provider === "gemini") {
     const data = await post(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent`,
@@ -110,29 +256,7 @@ export async function generate(req: AiRequest): Promise<AiResponse> {
       outputTokens: usage?.output_tokens ?? null,
     };
   }
-
-  const data = await post(
-    "https://api.openai.com/v1/chat/completions",
-    { authorization: `Bearer ${config.key}` },
-    {
-      model: config.model,
-      max_completion_tokens: maxTokens,
-      messages: [
-        { role: "system", content: req.system },
-        { role: "user", content: req.prompt },
-      ],
-      ...(req.json ? { response_format: { type: "json_object" } } : {}),
-    },
-  );
-  const choice = (data.choices as { message?: { content?: string } }[] | undefined)?.[0];
-  const usage = data.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
-  return {
-    text: choice?.message?.content ?? "",
-    provider: "openai",
-    model: config.model,
-    inputTokens: usage?.prompt_tokens ?? null,
-    outputTokens: usage?.completion_tokens ?? null,
-  };
+  throw new AiNotConfiguredError();
 }
 
 /** Pulls the first JSON object out of a reply (tolerates stray fences or prose). */

@@ -84,7 +84,9 @@ export async function runGeneration(input: unknown): Promise<ActionResult<{ id: 
     if (error instanceof AiNotConfiguredError) return fail(error.message);
     const message =
       error instanceof AiProviderError
-        ? error.status === 401 || error.status === 403 || (error.status === 400 && /api key/i.test(error.message))
+        ? /billing|free tier|quota.*exceeded|insufficient.*(credit|balance)/i.test(error.message)
+          ? "AI needs billing set up on the AI provider's account (its free tier isn't available here). Ask the site owner to turn it on."
+          : error.status === 401 || error.status === 403 || (error.status === 400 && /api key/i.test(error.message))
           ? "The AI provider rejected the API key. Check it in the server settings."
           : error.status === 404
             ? "The AI model name wasn't found. Check AI_MODEL in the server settings, or remove it to use the default."
