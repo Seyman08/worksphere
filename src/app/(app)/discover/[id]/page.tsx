@@ -65,6 +65,14 @@ export default async function OpportunityPage({ params, searchParams }: { params
     } | null,
   );
 
+  // Posted directly on Worksphere: people apply here instead of on another site.
+  const { data: hosted } = source?.key === "worksphere"
+    ? await supabase.from("job_posts").select("id, status, employer_id").eq("opportunity_id", opp.id).maybeSingle()
+    : { data: null };
+  const { data: myHosted } = hosted
+    ? await supabase.from("hosted_applications").select("id").eq("post_id", hosted.id).eq("applicant_id", user.id).maybeSingle()
+    : { data: null };
+
   const orgName = (opp.organisation_name as string | null)?.trim() || null;
   const [{ data: reportCount }, { data: sameOrg }, { data: mine }] = await Promise.all([
     supabase.rpc("opportunity_open_report_count", { p_opportunity: opp.id }),
@@ -190,6 +198,15 @@ export default async function OpportunityPage({ params, searchParams }: { params
               </p>
             ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-1">
+              {hosted && hosted.status === "live" && !expired ? (
+                hosted.employer_id === user.id ? (
+                  <Link href={`/hiring/${hosted.id}`} className={buttonVariants()}>Manage your post</Link>
+                ) : myHosted ? (
+                  <Link href={`/applications/direct/${myHosted.id}`} className={buttonVariants()}>View your application</Link>
+                ) : (
+                  <Link href={`/discover/${opp.id}/apply`} className={buttonVariants()}>Apply on Worksphere</Link>
+                )
+              ) : null}
               {opp.apply_url && !expired ? (
                 <a href={opp.apply_url} target="_blank" rel="noopener" className={buttonVariants()}>
                   Apply on {opp.is_user_submitted ? "the original site" : source?.name ?? "the original site"} <ExternalLink aria-hidden />

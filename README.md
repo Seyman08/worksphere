@@ -287,6 +287,20 @@ Permissions are minimal: `activeTab` and `scripting` (it can only read the page 
 
 **Install for testing:** `chrome://extensions` → Developer mode → **Load unpacked** → choose the `extension` folder. Change `DEFAULT_SITE` in `extension/config.js` to your live address (users can also type it on the connect screen). **Publishing:** zip the folder's contents and upload them to the Chrome Web Store developer dashboard (one-off $5 registration). You'll need the privacy policy URL and a short description of the permissions above.
 
+## Hiring on Worksphere
+
+Employers (any signed-in user) can post jobs and freelance projects that people apply to inside Worksphere.
+
+1. **Write** a post in *Hiring → New post*: description, pay, cover letter (off, optional or required), an optional price quote for freelance projects, and up to 10 screening questions (written or yes/no).
+2. **Review:** *Send for review* puts it in *Admin → Job posts*. An admin approves it, or sends it back with a note saying what to fix.
+3. **Pay and publish:** once approved, the employer pays (default **£29 for 30 days**, set `JOB_POST_PRICE_PENCE`, e.g. `4900` for £49) through Stripe Checkout. Payment publishes it straight away: through the Stripe webhook, and also when the employer lands back on the post page. Admins can also *Publish free*.
+4. **Apply:** the listing appears on Discover (source "Worksphere") with an **Apply on Worksphere** button. Applicants send their profile, a CV from Documents, a cover letter, answers and (for projects) a price and delivery time. It's also added to their own tracker.
+5. **Manage applicants:** the employer moves each one through New → Shortlisted → Interview → Offer → Hired / Not selected. The applicant's tracker updates to match. Employers can also rate applicants (1 to 5 stars), keep private notes and message them.
+6. **Messages and updates:** both sides get a bell notification, a phone push if they turned it on, and an email if email is set up.
+7. Posts **expire** after 30 days (daily job), or the employer can close them early.
+
+Payments need `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. The webhook (`/api/billing/webhook`) must send `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Everything is enforced in the database: employers can't set their own status or payment, notes and ratings are never visible to applicants, and only the two people involved can read messages and the CV.
+
 ## Reminders and notifications
 
 - **Automatic reminders:** a follow-up date on an application, project or saved listing creates a reminder. Each interview creates one a day before. A saved listing with a deadline creates one two days before it closes. These stay in step with the dates you enter, are removed when the record is closed, and reopen if you move the date.

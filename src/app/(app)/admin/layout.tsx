@@ -5,6 +5,7 @@ import { requireAdmin } from "@/server/admin/guard";
 const LINKS = [
   ["/admin", "Overview"],
   ["/admin/users", "Users"],
+  ["/admin/posts", "Job posts"],
   ["/admin/reports", "Reports"],
   ["/admin/sources", "Sources"],
   ["/admin/logs", "Logs"],

@@ -45,9 +45,14 @@ export async function PipelinePage({ kind, searchParams }: { kind: PipelineKind;
               : "Track proposals and client conversations from first look to awarded."
         }
         actions={
+          <>
+          <Link href="/applications/direct" className={buttonVariants({ variant: "ghost" })}>
+            Applied on Worksphere
+          </Link>
           <Link href={`${meta.base}/new`} className={buttonVariants()}>
             <Plus aria-hidden /> {meta.newLabel}
           </Link>
+          </>
         }
       />
       {records.length === 0 ? (

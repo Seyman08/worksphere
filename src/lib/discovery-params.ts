@@ -47,7 +47,7 @@ export const discoverParamsSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && /^[A-Za-z]{2}$/.test(v) ? v.toUpperCase() : null)),
-  source: multi(["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "greenhouse", "lever", "ashby", "smartrecruiters", "user_submitted"] as const),
+  source: multi(["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "greenhouse", "lever", "ashby", "smartrecruiters", "user_submitted", "worksphere"] as const),
   minSalary: posInt(100_000_000),
   currency: z
     .string()

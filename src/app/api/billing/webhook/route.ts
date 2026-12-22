@@ -3,11 +3,13 @@ import type Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/server";
 import { stripe } from "@/server/billing/stripe";
 import { applyStripeSubscription } from "@/server/billing/sync";
+import { activatePaidPost } from "@/server/hiring/payment";
 
 export const dynamic = "force-dynamic";
 
 const HANDLED = new Set([
   "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
   "customer.subscription.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -47,6 +49,14 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const subId = subscriptionIdOf(event);
   try {
+    // One-off payment for a job post.
+    if (event.type.startsWith("checkout.session.")) {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (session.metadata?.kind === "job_post") {
+        const ok = await activatePaidPost(admin, session);
+        if (!ok && session.payment_status === "paid") throw new Error(`Paid job post ${session.metadata.job_post_id} could not be published`);
+      }
+    }
     if (subId) {
       const sub = await stripe().subscriptions.retrieve(subId);
       await applyStripeSubscription(admin, sub as unknown as Parameters<typeof applyStripeSubscription>[1]);
