@@ -93,8 +93,13 @@ export async function runGeneration(input: unknown): Promise<ActionResult<{ id: 
             : "The AI service had a problem. Please try again."
         : (error as Error).message || "Something went wrong. Please try again.";
     console.error("[ai]", kind, error);
-    // In development, show the provider's own reason too (it never contains the key).
-    const detail = process.env.NODE_ENV === "development" && error instanceof AiProviderError ? ` (${error.status ?? "no status"}: ${error.message})` : "";
+    // Admins (and development) also see the provider's own reason, which never contains the key.
+    let isAdmin = false;
+    if (error instanceof AiProviderError && process.env.NODE_ENV !== "development") {
+      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+      isAdmin = (roles ?? []).some((r) => r.role === "admin");
+    }
+    const detail = (process.env.NODE_ENV === "development" || isAdmin) && error instanceof AiProviderError ? ` (${error.status ?? "no status"}: ${error.message.slice(0, 240)})` : "";
     return fail(message + detail);
   }
 
