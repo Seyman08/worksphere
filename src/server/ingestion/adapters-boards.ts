@@ -313,7 +313,8 @@ export const adzuna: SourceAdapter = {
           invalid += r.invalid;
         } catch (error) {
           (fail ?? log)(`Adzuna ${country} "${q}": ${(error as Error).message}`);
-          if (/ 401 | 403 /.test(` ${(error as Error).message} `)) return out;
+          // Bad key, or Jooble saying "too many requests": stop now and keep what we have.
+          if (/ 401 | 403 | 429 /.test(` ${(error as Error).message} `)) return out;
         }
       }
     }
@@ -385,7 +386,8 @@ export const jooble: SourceAdapter = {
           invalid += r.invalid;
         } catch (error) {
           (fail ?? log)(`Jooble ${location} "${q}": ${(error as Error).message}`);
-          if (/ 401 | 403 /.test(` ${(error as Error).message} `)) return out;
+          // Bad key, or Jooble saying "too many requests": stop now and keep what we have.
+          if (/ 401 | 403 | 429 /.test(` ${(error as Error).message} `)) return out;
         }
       }
     }

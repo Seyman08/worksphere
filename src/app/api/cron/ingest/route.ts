@@ -1,7 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
-import { publicEnv } from "@/lib/env";
 import { withJobLog } from "@/server/jobs";
 import { discoverCompanyBoards } from "@/server/ingestion/discover-boards";
 import { runIngestion } from "@/server/ingestion/run";
@@ -22,8 +21,7 @@ function authorised(request: NextRequest): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-const SOURCE_TIME_MS = 200_000; // fetching per job site; the rest of its 300 s is for saving
-const PARENT_WAIT_MS = 255_000;
+const SOURCE_TIME_MS = 220_000; // fetching per job site; the rest of its 300 s is for saving
 
 /** Marks runs that were cut off long ago (no finish time) as stopped, so Admin doesn't show them running forever. */
 async function closeAbandonedRuns() {
@@ -43,8 +41,10 @@ async function runOne(key: string) {
 
 /**
  * Called by Vercel Cron (see vercel.json). Requires CRON_SECRET.
- * A group run starts every job site in it at once, each in a run of its own,
- * so one slow site can't use up the time the others need.
+ * Each job site has its own times in vercel.json (?source=…), a few minutes
+ * apart, so the database never has to save every site at once.
+ * ?step=prepare tidies old runs and finds new company boards first;
+ * ?step=notify sends alerts once the sites are in.
  */
 export async function GET(request: NextRequest) {
   if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set" }, { status: 503 });
@@ -56,43 +56,26 @@ export async function GET(request: NextRequest) {
       return await runOne(source);
     }
 
-    const group = request.nextUrl.searchParams.get("group");
-    const keys = group === "boards" ? BOARD_SOURCES : group === "feeds" ? FEED_SOURCES : [...FEED_SOURCES, ...BOARD_SOURCES];
-    await closeAbandonedRuns().catch(() => null);
-    if (group !== "feeds") await withJobLog("discover_boards", () => discoverCompanyBoards(createAdminClient())).catch(() => null);
-
-    // The public address, not this deployment's own one (Vercel can ask for a login there).
-    const origin = (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : publicEnv.siteUrl).replace(/\/$/, "");
-    const headers: Record<string, string> = { authorization: `Bearer ${process.env.CRON_SECRET}` };
-    if (process.env.VERCEL_AUTOMATION_BYPASS_SECRET) headers["x-vercel-protection-bypass"] = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-
-    const results = await withJobLog(`ingest_${group ?? "all"}`, async () => {
-      const settled = await Promise.allSettled(
-        keys.map(async (key) => {
-          const res = await fetch(`${origin}/api/cron/ingest?source=${key}`, { headers, cache: "no-store", signal: AbortSignal.timeout(PARENT_WAIT_MS) });
-          const body = (await res.json().catch(() => ({}))) as { results?: { source: string; status: string; message?: string }[] };
-          return body.results ?? [{ source: key, status: "failed", message: `Could not start: HTTP ${res.status}` }];
-        }),
-      );
-      // Short summary for Admin → Logs: one line per job site.
-      return settled.flatMap((r, i) =>
-        r.status === "fulfilled"
-          ? r.value.map((v) => ({ source: v.source, status: v.status, message: v.message?.slice(0, 160) }))
-          : [{ source: keys[i] ?? "", status: "running", message: `Still running when the check finished (${String(r.reason).slice(0, 80)})` }],
-      );
-    });
-
-    // New listings are in: tell people whose alerts match.
-    const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
-    // New jobs at companies people follow.
-    const follows = await withJobLog("company_follows", () => notifyCompanyFollowers(createAdminClient())).catch(() => null);
-    // Worksphere job posts past their 30 days come down.
-    const expiredPosts = await withJobLog("expire_job_posts", async () => {
-      const { data, error } = await createAdminClient().rpc("expire_job_posts");
-      if (error) throw new Error(error.message);
-      return Number(data ?? 0);
-    }).catch(() => null);
-    return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results, alerts, follows, expiredPosts });
+    const step = request.nextUrl.searchParams.get("step");
+    if (step === "prepare") {
+      await closeAbandonedRuns().catch(() => null);
+      const boards = await withJobLog("discover_boards", () => discoverCompanyBoards(createAdminClient())).catch(() => null);
+      return NextResponse.json({ ok: true, boards });
+    }
+    if (step === "notify") {
+      // New listings are in: tell people whose alerts match.
+      const alerts = await withJobLog("job_alerts", () => runJobAlerts()).catch(() => null);
+      // New jobs at companies people follow.
+      const follows = await withJobLog("company_follows", () => notifyCompanyFollowers(createAdminClient())).catch(() => null);
+      // Worksphere job posts past their 30 days come down.
+      const expiredPosts = await withJobLog("expire_job_posts", async () => {
+        const { data, error } = await createAdminClient().rpc("expire_job_posts");
+        if (error) throw new Error(error.message);
+        return Number(data ?? 0);
+      }).catch(() => null);
+      return NextResponse.json({ ok: true, alerts, follows, expiredPosts });
+    }
+    return NextResponse.json({ error: "Say which: ?source=<key>, ?step=prepare or ?step=notify" }, { status: 400 });
   } catch (error) {
     console.error("[cron/ingest]", error);
     return NextResponse.json({ ok: false, error: "Ingestion failed" }, { status: 500 });

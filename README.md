@@ -194,7 +194,7 @@ npm run ingest -- --force   # ignore poll intervals
 npm run ingest -- jobicy    # one source
 ```
 
-**In production**, `vercel.json` schedules `/api/cron/ingest`. Set `CRON_SECRET` (any long random string) in Vercel's environment variables; Vercel sends it automatically. The Hobby plan allows one cron run a day (06:17 UTC is configured). On Pro, change the schedule to hourly, e.g. `"17 * * * *"`. Sync history is stored in `source_sync_logs`.
+**In production**, `vercel.json` schedules `/api/cron/ingest?source=<key>` for each job site twice a day, each in its own UTC hour (Hobby only promises the hour, not the minute), so the database never saves every site at once. `?step=prepare` (finds new company boards) and `?step=notify` (alerts) run around them. Set `CRON_SECRET` (any long random string) in Vercel's environment variables; Vercel sends it automatically. Sync history is stored in `source_sync_logs`.
 
 ### Getting the free API keys
 
@@ -395,7 +395,7 @@ Inboxes are checked by the daily `/api/cron/email` job and by **Sync now**. Noth
 
 | Path | What it does | Schedule in `vercel.json` |
 |------|--------------|---------------------------|
-| `/api/cron/ingest` | Fetches listings from every active source | daily 06:17 UTC |
+| `/api/cron/ingest?source=<key>` | Fetches one job site (one entry per site) | twice a day, each site in its own hour |
 | `/api/cron/reminders` | Turns due reminders into notifications and sends reminder emails | daily 07:43 UTC |
 | `/api/cron/email` | Syncs connected Gmail/Outlook inboxes | daily 08:11 UTC |
 
