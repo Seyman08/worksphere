@@ -87,7 +87,7 @@ export type MatchTarget = { id: string; kind: "employment" | "freelance"; title:
 export type MatchResult = { id: string; confidence: "high" | "medium"; reason: string } | null;
 
 const FREE_DOMAINS = new Set(["gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "icloud.com", "aol.com", "proton.me", "protonmail.com", "yahoo.co.uk", "hotmail.co.uk"]);
-const ATS_DOMAINS = /(?:greenhouse(?:-mail)?\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|myworkday(?:jobs)?\.com|bamboohr\.com|teamtailor\.com|recruitee\.com|icims\.com|jobvite\.com|indeed\.com|linkedin\.com|reed\.co\.uk|upwork\.com|fiverr\.com)$/i;
+const ATS_DOMAINS = /(?:greenhouse(?:-mail)?\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|workable\.com|myworkday(?:jobs)?\.com|bamboohr\.com|teamtailor\.com|recruitee\.com|icims\.com|jobvite\.com|indeed\.com|linkedin\.com|reed\.co\.uk|upwork\.com|fiverr\.com|twine\.net|freelancer\.com|peopleperhour\.com|contra\.com)$/i;
 const STOP = new Set(["ltd", "limited", "inc", "llc", "plc", "group", "the", "and", "co", "company", "uk", "global", "technologies", "technology", "solutions", "services", "gmbh"]);
 
 const tokens = (s: string) =>

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Worksphere: save jobs and fill applications",
   "short_name": "Worksphere",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Save a job from any website to Worksphere in one click, and fill application forms with your profile details.",
   "minimum_chrome_version": "110",
   "action": {

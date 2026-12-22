@@ -61,18 +61,24 @@ export function extractJob() {
     };
   }
 
+  // Freelance marketplaces (Twine, Upwork…) don't publish job data, so their
+  // projects come in as freelance work, and the site's name isn't the client.
+  const MARKETS = { "twine.net": "Twine", "upwork.com": "Upwork", "fiverr.com": "Fiverr", "freelancer.com": "Freelancer", "peopleperhour.com": "PeoplePerHour", "contra.com": "Contra" };
+  const host = location.hostname.replace(/^www\./, "");
+  const market = Object.keys(MARKETS).find((d) => host === d || host.endsWith("." + d));
+
   const h1 = clean(document.querySelector("h1")?.textContent);
   const description = selected || meta('meta[name="description"]') || meta('meta[property="og:description"]') || clean(document.querySelector("main, article")?.textContent).slice(0, 4000);
   return {
     found: "basic",
     url,
     title: (h1 || meta('meta[property="og:title"]') || clean(document.title)).slice(0, 300),
-    organisation_name: meta('meta[property="og:site_name"]').slice(0, 200),
-    location_text: "",
-    arrangement: "",
+    organisation_name: market ? `${MARKETS[market]} client` : meta('meta[property="og:site_name"]').slice(0, 200),
+    location_text: market ? "Remote" : "",
+    arrangement: market ? "remote" : "",
     description: description.slice(0, 20000),
     deadline: "",
-    category: "employment",
+    category: market ? "freelance" : "employment",
   };
 }
 

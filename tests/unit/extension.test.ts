@@ -43,3 +43,16 @@ describe("saving a page", () => {
     expect(splitName("Cher")).toEqual({ first: "Cher", last: "" });
   });
 });
+
+describe("freelance marketplaces", () => {
+  it("treats Twine like a platform, not the employer, when matching emails", async () => {
+    const { decideEmail } = await import("@/lib/email-intel");
+    const targets = [{ id: "a1", title: "Brand strategist", organisation_name: "Twine", contact_email: null }];
+    const d = decideEmail(
+      { fromEmail: "notifications@twine.net", subject: "New message about your proposal", text: "The client replied to your proposal." } as never,
+      targets as never,
+    );
+    // twine.net alone must not count as the company's own email address
+    expect(d.match?.reason ?? "").not.toMatch(/domain/i);
+  });
+});
