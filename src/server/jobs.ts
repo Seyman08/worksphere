@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import { createAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -24,6 +25,8 @@ export async function withJobLog<T>(jobName: string, fn: () => Promise<T>): Prom
     if (admin && id) await admin.from("background_job_logs").update({ status: "succeeded", result: JSON.parse(JSON.stringify(result ?? null)), finished_at: new Date().toISOString() }).eq("id", id);
     return result;
   } catch (error) {
+    // A scheduled job failing is worth an alert.
+    Sentry.captureException(error, { tags: { job: jobName } });
     if (admin && id) await admin.from("background_job_logs").update({ status: "failed", error_message: String((error as Error).message).slice(0, 1000), finished_at: new Date().toISOString() }).eq("id", id);
     throw error;
   }

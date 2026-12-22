@@ -453,3 +453,7 @@ All need `Authorization: Bearer CRON_SECRET` (Vercel adds it automatically). Ver
 - **Not receiving emails**: Supabase's default sender is rate-limited. Set up custom SMTP, or check http://localhost:54324 when running locally.
 - **"Account deletion isn't available yet"**: set `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`.
 - **`supabase db push` fails on storage policies**: make sure you're on a current Supabase CLI (`npx supabase@latest`).
+
+## Error alerts (Sentry)
+
+Set `NEXT_PUBLIC_SENTRY_DSN` in Vercel (from your Sentry project's Client Keys page) and redeploy. Errors on the server, in the browser and in scheduled jobs are sent to Sentry, which emails you when a new one appears. Only errors are sent: no performance tracing, no session replays, no IP addresses or cookies. Without the DSN, Sentry stays off.
