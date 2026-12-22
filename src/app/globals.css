@@ -11,6 +11,8 @@
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-drawer-in: drawer-in 280ms var(--ease-soft) both;
   --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-sheet-up: sheet-up 340ms var(--ease-soft) both;
+  --animate-bob: bob 3.2s ease-in-out infinite;
 
   @keyframes rise-in {
     from { opacity: 0; transform: translateY(10px); }
@@ -41,20 +43,41 @@
     from { transform: translateX(-100%); }
     to { transform: none; }
   }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-5px); }
+  }
   @keyframes fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
   }
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Design B ("Pocket app"): rounded Nunito, soft blue ground, bubbly corners. */
+  --font-sans: "Nunito Variable", "Nunito", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --color-canvas: #f7f7f5;
+  /* Bigger corners everywhere (Tailwind's rounded-lg/xl/2xl/3xl use these). */
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --radius-3xl: 1.875rem;
+
+  --color-canvas: #eef3ff;
   --color-surface: #ffffff;
-  --color-muted: #f1f1ee;
-  --color-line: #e4e4df;
-  --color-ink: #17171a;
-  --color-ink-soft: #55555c;
-  --color-ink-faint: #8a8a91;
+  --color-muted: #e9effc;
+  --color-line: #dbe3f5;
+  --color-ink: #12193a;
+  --color-ink-soft: #56608a;
+  --color-ink-faint: #7a84aa;
+  /* The deep navy of the menu bar and "Up next" panel. */
+  --color-night: #12193a;
+  --color-night-soft: #aab4dc;
+  --color-sun: #ffe9c7;
+  --color-sun-ink: #8a5200;
 
   --color-brand-50: #eef4ff;
   --color-brand-100: #dce8ff;
@@ -84,13 +107,17 @@
 /* Dark mode follows the phone or computer's own setting. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-canvas: #0f1012;
-    --color-surface: #18191c;
-    --color-muted: #232428;
-    --color-line: #303137;
-    --color-ink: #ececef;
-    --color-ink-soft: #b6b6bd;
-    --color-ink-faint: #8b8b93;
+    --color-canvas: #0b1024;
+    --color-surface: #141a35;
+    --color-muted: #1d2447;
+    --color-line: #29315c;
+    --color-ink: #eef1ff;
+    --color-ink-soft: #b3bbdf;
+    --color-ink-faint: #8a93bd;
+    --color-night: #070b1c;
+    --color-night-soft: #9aa4cf;
+    --color-sun: #3a2a0e;
+    --color-sun-ink: #f6cf8a;
 
     /* Light tints become dark tints; dark text shades become light. */
     --color-brand-50: #18223d;
@@ -124,7 +151,7 @@
     color-scheme: light dark;
   }
   body {
-    @apply bg-canvas font-sans text-ink antialiased;
+    @apply bg-canvas font-sans font-medium text-ink antialiased;
   }
 }
 

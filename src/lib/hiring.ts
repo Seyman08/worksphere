@@ -3,6 +3,7 @@
  * by the employer pages, the apply form and the server actions.
  */
 import { z } from "zod";
+import { PRICES, formatPrice, type Currency } from "@/lib/pricing";
 
 export const POST_STATUS = {
   draft: { label: "Draft", tone: "muted" },
@@ -48,11 +49,10 @@ export const POST_CATEGORIES = {
 } as const;
 export const FREELANCE_LIKE = ["freelance", "gig", "consulting"];
 
-/** Price to publish a post for 30 days. Change with JOB_POST_PRICE_PENCE (e.g. 2900 = £29). */
-export function postPrice(env: Record<string, string | undefined> = process.env) {
-  const pence = Number.parseInt(env.JOB_POST_PRICE_PENCE ?? "", 10);
-  const amount = Number.isFinite(pence) && pence >= 100 ? pence : 2900;
-  return { amount, currency: "gbp", label: `£${(amount / 100).toFixed(amount % 100 ? 2 : 0)}`, days: 30 };
+/** Price to publish a post for 30 days, in the employer's currency (see pricing.ts). */
+export function postPrice(currency: Currency = "gbp") {
+  const amount = PRICES[currency].job_post;
+  return { amount, currency, label: formatPrice(amount, currency), days: 30 };
 }
 
 export function paymentsConfigured(env: Record<string, string | undefined> = process.env) {

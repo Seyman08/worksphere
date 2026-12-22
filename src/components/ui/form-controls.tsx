@@ -2,14 +2,14 @@ import type { InputHTMLAttributes, LabelHTMLAttributes, ReactNode } from "react"
 import { cn } from "@/lib/utils";
 
 export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn("text-sm font-medium text-ink", className)} {...props} />;
+  return <label className={cn("text-sm font-bold text-ink", className)} {...props} />;
 }
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink placeholder:text-ink-faint",
+        "h-11 w-full rounded-2xl border border-line bg-surface px-4 text-sm text-ink placeholder:text-ink-faint",
         "focus-visible:border-brand-500 focus-visible:outline-2 focus-visible:outline-brand-200",
         "aria-[invalid=true]:border-danger-500 disabled:opacity-60",
         className,
@@ -62,7 +62,7 @@ export function Alert({
     warning: "border-warning-200 bg-warning-50 text-warning-900",
   };
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cn("rounded-lg border px-4 py-3 text-sm", tones[tone], className)}>
+    <div role={tone === "error" ? "alert" : "status"} className={cn("rounded-2xl border px-4 py-3 text-sm", tones[tone], className)}>
       {children}
     </div>
   );

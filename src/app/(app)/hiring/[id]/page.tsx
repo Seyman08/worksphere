@@ -14,6 +14,7 @@ import { COUNTRIES } from "@/lib/countries";
 import { formatDate, relativeDate } from "@/lib/format";
 import { STAGES, STAGE_KEYS, paymentsConfigured, postPrice, type PostFormValues, type Stage } from "@/lib/hiring";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { visitorCurrency } from "@/server/location";
 import { activateFromSessionId } from "@/server/hiring/payment";
 import { CURRENCIES } from "@/app/(app)/profile/profile-fields";
 
@@ -43,7 +44,7 @@ export default async function PostPage({ params, searchParams }: { params: Promi
   const counts = Object.fromEntries(STAGE_KEYS.map((s) => [s, all.filter((a) => a.stage === s).length]));
 
   const editable = post.status === "draft" || post.status === "rejected";
-  const price = postPrice();
+  const price = postPrice(await visitorCurrency(user.id));
   const questions = ((post.job_post_questions ?? []) as { prompt: string; kind: "text" | "yes_no"; required: boolean; position: number }[]).sort((a, b) => a.position - b.position);
   const initial: PostFormValues = {
     title: post.title, category: post.category, company_name: post.company_name, company_website: post.company_website ?? "",

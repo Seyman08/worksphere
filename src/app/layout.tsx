@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import "@fontsource-variable/nunito";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,8 +18,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#18191c" },
+    { media: "(prefers-color-scheme: light)", color: "#eef3ff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1024" },
   ],
 };
 

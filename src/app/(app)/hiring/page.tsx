@@ -10,6 +10,7 @@ import { requireOnboardedUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { POST_CATEGORIES, postPrice } from "@/lib/hiring";
 import { createClient } from "@/lib/supabase/server";
+import { visitorCurrency } from "@/server/location";
 
 export const metadata: Metadata = { title: "Hiring" };
 
@@ -21,7 +22,7 @@ export default async function HiringPage() {
     .select("id, title, category, company_name, status, live_until, created_at, hosted_applications(count)")
     .eq("employer_id", user.id)
     .order("created_at", { ascending: false });
-  const price = postPrice();
+  const price = postPrice(await visitorCurrency(user.id));
 
   return (
     <>

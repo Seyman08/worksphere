@@ -37,6 +37,7 @@ export type SearchRow = {
   freelance_currency: string | null;
   payment_model: string | null;
   excerpt: string;
+  liveness_result?: string | null;
   skills: string[];
   total_count: number;
 };

@@ -17,13 +17,12 @@ function initials(name: string) {
 export function UserMenu({ name, email, planCode, isAdmin = false }: { name: string; email: string; planCode: string; isAdmin?: boolean }) {
   return (
     <details className="group relative">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2 py-1 hover:bg-muted [&::-webkit-details-marker]:hidden">
-        <span className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-xs font-semibold text-brand-700">
+      <summary aria-label="Your account" className="flex cursor-pointer list-none items-center rounded-full transition-transform active:scale-95 [&::-webkit-details-marker]:hidden">
+        <span className="flex size-11 items-center justify-center rounded-full bg-sun text-sm font-black text-sun-ink">
           {initials(name)}
         </span>
-        <span className="hidden text-sm font-medium sm:inline">{name}</span>
       </summary>
-      <div className="absolute right-0 z-30 mt-2 w-64 rounded-xl border border-line bg-surface p-2 shadow-lg">
+      <div className="absolute right-0 z-30 mt-3 w-64 animate-pop-in rounded-3xl border border-line bg-surface p-2 shadow-xl">
         <div className="px-3 py-2">
           <p className="truncate text-sm font-medium">{name}</p>
           <p className="truncate text-xs text-ink-faint">{email}</p>

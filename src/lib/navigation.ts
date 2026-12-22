@@ -6,7 +6,9 @@ import {
   Compass,
   FileText,
   Inbox,
+  House,
   LayoutDashboard,
+  MessageCircle,
   Megaphone,
   Settings,
   UserRound,
@@ -23,7 +25,7 @@ export type NavItem = {
 };
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/overview", label: "Overview", icon: LayoutDashboard, milestone: 1 },
+  { href: "/overview", label: "Home", icon: LayoutDashboard, milestone: 1 },
   { href: "/discover", label: "Discover", icon: Compass, milestone: 3 },
   { href: "/saved", label: "Saved", icon: Bookmark, milestone: 4 },
   { href: "/applications", label: "My Applications", icon: BriefcaseBusiness, milestone: 4 },
@@ -38,3 +40,21 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const PROTECTED_PREFIXES = [...NAV_ITEMS.map((i) => i.href), "/assistant", "/notifications", "/alerts", "/onboarding", "/admin"];
+
+/**
+ * Design B: the main tabs. On desktop they're pills across the top (plus a
+ * "More" menu with everything else); on phones they're the bottom bar, with
+ * "Me" in place of Hiring, opening a panel with every page.
+ */
+export type Tab = { href: string; label: string; icon: LucideIcon; match: string[] };
+export const TABS: Tab[] = [
+  { href: "/overview", label: "Home", icon: House, match: ["/overview"] },
+  { href: "/discover", label: "Discover", icon: Compass, match: ["/discover", "/alerts"] },
+  { href: "/applications", label: "Tracker", icon: BriefcaseBusiness, match: ["/applications", "/freelance", "/saved"] },
+  { href: "/notifications", label: "Inbox", icon: MessageCircle, match: ["/notifications", "/emails"] },
+  { href: "/hiring", label: "Hiring", icon: Megaphone, match: ["/hiring"] },
+];
+/** Pages not in the desktop tabs, for the "More" menu. */
+export const MORE_ITEMS = NAV_ITEMS.filter((i) => !["/overview", "/discover", "/applications", "/hiring"].includes(i.href));
+
+export const isActive = (pathname: string, match: string[]) => match.some((m) => pathname === m || pathname.startsWith(`${m}/`));

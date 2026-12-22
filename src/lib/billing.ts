@@ -3,6 +3,8 @@
  * subscription maps onto our subscriptions row.
  */
 
+import { parseLookupKey } from "@/lib/pricing";
+
 export type PaidPlan = "pro" | "premium";
 export type Interval = "month" | "year";
 
@@ -27,8 +29,9 @@ export function planForPrice(priceId: string, env: Record<string, string | undef
   return null;
 }
 
+/** Prices are made in Stripe automatically (see pricing.ts), so only the keys are needed. */
 export function billingConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.STRIPE_SECRET_KEY?.trim() && env.STRIPE_WEBHOOK_SECRET?.trim() && priceIdFor("pro", "month", env));
+  return Boolean(env.STRIPE_SECRET_KEY?.trim() && env.STRIPE_WEBHOOK_SECRET?.trim());
 }
 
 type OurStatus = "active" | "trialing" | "past_due" | "canceled" | "incomplete" | "unpaid";
@@ -50,7 +53,7 @@ export type StripeSubscriptionLike = {
   customer: string | { id: string };
   cancel_at_period_end: boolean;
   metadata: Record<string, string> | null;
-  items: { data: { price: { id: string; recurring?: { interval: string } | null }; current_period_start?: number; current_period_end?: number }[] };
+  items: { data: { price: { id: string; lookup_key?: string | null; recurring?: { interval: string } | null }; current_period_start?: number; current_period_end?: number }[] };
 };
 
 export type SubscriptionRow = {
@@ -72,7 +75,9 @@ export type SubscriptionRow = {
 export function subscriptionToRow(sub: StripeSubscriptionLike, env: Record<string, string | undefined> = process.env): SubscriptionRow {
   const customer = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
   const item = sub.items.data[0];
-  const mapped = item ? planForPrice(item.price.id, env) : null;
+  // Our own local-currency prices are named by lookup key; older fixed prices come from env.
+  const fromKey = parseLookupKey(item?.price.lookup_key);
+  const mapped = item ? (fromKey ? { plan: fromKey.plan, interval: fromKey.interval } : planForPrice(item.price.id, env)) : null;
   const status = STATUS[sub.status] ?? "canceled";
   const ended = status === "canceled" || status === "incomplete" || !mapped;
   const iso = (s?: number) => (s ? new Date(s * 1000).toISOString() : null);

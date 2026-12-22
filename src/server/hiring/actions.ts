@@ -20,6 +20,7 @@ import {
 } from "@/lib/hiring";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { stripe } from "@/server/billing/stripe";
+import { visitorCurrency } from "@/server/location";
 import { notifyAdmins, notifyUser } from "./notify";
 
 const EXPIRED = "Your session has expired. Please sign in again.";
@@ -131,7 +132,7 @@ export async function startPostCheckout(postId: string): Promise<ActionResult> {
   if (!post || post.employer_id !== user.id) return fail("We couldn't find that post.");
   if (post.status !== "approved") return fail("Only approved posts can be paid for.");
 
-  const price = postPrice();
+  const price = postPrice(await visitorCurrency(user.id));
   let url: string | null = null;
   try {
     const session = await stripe().checkout.sessions.create(
@@ -179,7 +180,7 @@ export async function reviewPost(postId: string, approve: boolean, note: string)
   const { data: post } = await supabase.from("job_posts").select("employer_id, title").eq("id", postId).maybeSingle();
   if (post) {
     await notifyUser(createAdminClient(), post.employer_id as string, approve
-      ? { title: `"${post.title as string}" was approved`, body: `Pay ${postPrice().label} to publish it for ${postPrice().days} days.`, link: `/hiring/${postId}` }
+      ? { title: `"${post.title as string}" was approved`, body: "Pay to publish it for 30 days.", link: `/hiring/${postId}` }
       : { title: `"${post.title as string}" needs changes`, body: note.slice(0, 400), link: `/hiring/${postId}` });
   }
   revalidatePath("/admin/posts");

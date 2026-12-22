@@ -3,10 +3,11 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
-import { billingConfigured, priceIdFor } from "@/lib/billing";
+import { billingConfigured } from "@/lib/billing";
 import { publicEnv } from "@/lib/env";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { stripe } from "./stripe";
+import { visitorCurrency } from "@/server/location";
+import { ensurePrice, stripe } from "./stripe";
 
 const checkoutSchema = z.object({ plan: z.enum(["pro", "premium"]), interval: z.enum(["month", "year"]) });
 const base = () => publicEnv.siteUrl.replace(/\/$/, "");
@@ -24,14 +25,15 @@ export async function startCheckout(input: unknown): Promise<ActionResult> {
   if (!billingConfigured()) return fail("Payments aren't set up on this site yet.");
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return fail("Choose a plan.");
-  const price = priceIdFor(parsed.data.plan, parsed.data.interval);
-  if (!price) return fail("That plan isn't available to buy yet.");
   const user = await currentUser();
   if (!user) return fail("Your session has expired. Please sign in again.");
   if (user.sub?.provider === "stripe" && user.sub.provider_subscription_id) return openBillingPortal();
 
   let url: string | null;
   try {
+    // Charged in the visitor's own currency (naira in Nigeria, pounds in the UK…).
+    const currency = await visitorCurrency(user.id);
+    const price = await ensurePrice(parsed.data.plan, parsed.data.interval, currency);
     let customer = user.sub?.provider === "stripe" ? user.sub.provider_customer_id : null;
     if (!customer) {
       const created = await stripe().customers.create({ email: user.email, metadata: { user_id: user.id } }, { idempotencyKey: `customer-${user.id}` });

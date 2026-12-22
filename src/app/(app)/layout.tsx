@@ -1,10 +1,15 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
+import { DesktopTabs, PhoneNav } from "@/components/app/app-nav";
 import { NotificationBell } from "@/components/app/notification-bell";
-import { AppSidebar, MobileNav } from "@/components/app/sidebar";
 import { UserMenu } from "@/components/app/user-menu";
+import { Logo } from "@/components/brand";
 import { SetupRequired } from "@/components/setup-required";
+import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
+import { deliverAndCountUnread } from "@/server/reminders/queries";
 
 // Always check the signed-in user per request; never serve a cached shell.
 export const dynamic = "force-dynamic";
@@ -12,19 +17,30 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!isSupabaseConfigured()) return <SetupRequired />;
   const user = await requireOnboardedUser();
+  // Delivers any due reminders, then counts what's unread (bell and Inbox tab).
+  const unread = await deliverAndCountUnread().catch(() => 0);
+  const name = user.fullName ?? user.email;
 
   return (
-    <div className="flex min-h-dvh">
-      <AppSidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/90 px-4 backdrop-blur sm:px-6">
-          <MobileNav />
-          <div className="flex-1" />
-          <NotificationBell />
-          <UserMenu name={user.fullName ?? user.email} email={user.email} planCode={user.planCode} isAdmin={user.isAdmin} />
-        </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
-      </div>
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-20 bg-canvas/85 backdrop-blur">
+        <div className="mx-auto flex h-[4.5rem] w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <Logo href="/overview" />
+          <DesktopTabs unread={unread} />
+          <div className="flex items-center gap-2">
+            <span className="hidden lg:block">
+              <Link href="/discover/new" className={buttonVariants({ size: "md" })}>
+                <Plus aria-hidden /> Add a job
+              </Link>
+            </span>
+            <NotificationBell unread={unread} />
+            <UserMenu name={name} email={user.email} planCode={user.planCode} isAdmin={user.isAdmin} />
+          </div>
+        </div>
+      </header>
+      {/* Room at the bottom on phones for the floating menu bar. */}
+      <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:pb-12 lg:pt-4">{children}</main>
+      <PhoneNav unread={unread} name={name} email={user.email} planCode={user.planCode} isAdmin={user.isAdmin} />
     </div>
   );
 }

@@ -21,6 +21,7 @@
     "ingest": "tsx --env-file=.env.local scripts/ingest.ts"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@hookform/resolvers": "^5.2.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",

@@ -54,10 +54,10 @@ describe("applying", () => {
 });
 
 describe("price and messages", () => {
-  it("defaults to £29 and can be changed", () => {
-    expect(postPrice({}).label).toBe("£29");
-    expect(postPrice({ JOB_POST_PRICE_PENCE: "4950" }).label).toBe("£49.50");
-    expect(postPrice({ JOB_POST_PRICE_PENCE: "5" }).amount).toBe(2900); // too low to be real
+  it("prices a job post in the employer's currency", () => {
+    expect(postPrice().label).toBe("£29");
+    expect(postPrice("ngn").label).toBe("₦15,000");
+    expect(postPrice("usd").label).toBe("$35");
   });
 
   it("maps database codes to friendly text without mixing similar ones up", () => {

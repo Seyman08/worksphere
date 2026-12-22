@@ -6,7 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { billingConfigured } from "@/lib/billing";
+import { planPrice, yearlySaving, type PaidPlan } from "@/lib/pricing";
 import { createClient } from "@/lib/supabase/server";
+import { visitorCurrency } from "@/server/location";
 import { cn } from "@/lib/utils";
 import { ManageBillingButton, UpgradeButton } from "./billing-buttons";
 
@@ -14,7 +16,6 @@ export const metadata: Metadata = { title: "Plans and billing" };
 
 type Plan = { code: string; name: string; description: string | null; price_monthly_minor: number; price_annual_minor: number; currency: string; limits: Record<string, number>; features: Record<string, boolean> };
 
-const money = (minor: number, currency: string) => new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: minor % 100 ? 2 : 0 }).format(minor / 100);
 const LIMITS: [string, string][] = [
   ["saved_opportunities", "Saved opportunities"],
   ["active_applications", "Active applications and projects"],
@@ -41,13 +42,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const current = (Array.isArray(sub?.plan) ? sub?.plan[0] : sub?.plan) as { code: string; name: string } | undefined;
   const paying = sub?.provider === "stripe" && Boolean(sub.provider_subscription_id);
   const configured = billingConfigured();
+  const currency = await visitorCurrency(user.id);
 
   return (
     <>
       <Link href="/settings" className="mb-3 inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden /> Settings
       </Link>
-      <PageHeader title="Plans and billing" description="Payments are handled by Stripe. We never see or store your card details." />
+      <PageHeader title="Plans and billing" description="Prices are shown in your local currency. Payments are handled by Stripe. We never see or store your card details." />
 
       {success ? <Alert tone="success" className="mb-4">Thanks! Your payment went through. Your new plan can take a few seconds to appear; refresh if it hasn&apos;t yet.</Alert> : null}
       {cancelled ? <Alert tone="info" className="mb-4">Payment cancelled. You haven&apos;t been charged.</Alert> : null}
@@ -88,10 +90,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
                   {isCurrent ? <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-medium text-brand-700">Current</span> : null}
                 </CardTitle>
                 <p className="text-2xl font-semibold">
-                  {p.price_monthly_minor ? money(p.price_monthly_minor, p.currency) : "Free"}
-                  {p.price_monthly_minor ? <span className="text-sm font-normal text-ink-soft"> / month</span> : null}
+                  {p.code === "free" ? "Free" : planPrice(p.code as PaidPlan, "month", currency).label}
+                  {p.code !== "free" ? <span className="text-sm font-normal text-ink-soft"> / month</span> : null}
                 </p>
-                {p.price_annual_minor ? <p className="text-sm text-ink-soft">or {money(p.price_annual_minor, p.currency)} a year</p> : null}
+                {p.code !== "free" ? <p className="text-sm text-ink-soft">or {planPrice(p.code as PaidPlan, "year", currency).label} a year (save {yearlySaving(p.code as PaidPlan, currency)}%)</p> : null}
                 {p.description ? <CardDescription>{p.description}</CardDescription> : null}
               </CardHeader>
               <CardContent className="space-y-4">
