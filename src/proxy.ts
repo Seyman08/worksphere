@@ -33,9 +33,10 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims checks the login token's signature on the server itself (no trip
+  // to the Auth server when the project uses signing keys), and refreshes it.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? { id: data.claims.sub } : null;
   const { pathname, search } = request.nextUrl;
 
   if (!user && isProtected(pathname)) {

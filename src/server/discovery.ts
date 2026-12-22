@@ -115,7 +115,7 @@ export async function searchOpportunities(userId: string, params: DiscoverParams
     rows: scored as ScoredRow[],
     total,
     /** Match sorting only ranks the newest MATCH_POOL results. */
-    pageCount: Math.max(1, Math.ceil((byMatch ? Math.min(total, MATCH_POOL) : total) / PAGE_SIZE)),
+    pageCount: Math.max(1, Math.ceil((byMatch ? Math.min(total, MATCH_POOL) : Math.min(total, 1000)) / PAGE_SIZE)),
     matchCapped: byMatch && total > MATCH_POOL,
     profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0,
     /** True when full search failed and these are just the newest listings. */

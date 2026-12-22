@@ -15,13 +15,17 @@ export type AppUser = {
 };
 
 /**
- * Returns the signed-in user, verified with the Auth server (getUser, not
- * getSession, so a forged cookie cannot pass). Cached per request.
+ * Returns the signed-in user. getClaims verifies the login token's signature
+ * (never getSession, so a forged cookie cannot pass). With signing keys that
+ * happens on the server without a round trip; otherwise it asks the Auth
+ * server. Cached per request.
  */
 export const getCurrentUser = cache(async (): Promise<AppUser | null> => {
   const supabase = await createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const { data: verified } = await supabase.auth.getClaims();
+  const claims = verified?.claims;
+  if (!claims?.sub) return null;
+  const auth = { user: { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined } };
 
   const [{ data: row }, { data: roles }, { data: sub }] = await Promise.all([
     supabase.from("users").select("email, full_name, primary_mode, onboarding_completed_at").eq("id", auth.user.id).maybeSingle(),

@@ -20,7 +20,7 @@ export const POSTED_WITHIN = { "1": "Last 24 hours", "3": "Last 3 days", "7": "L
 
 export const PAGE_SIZE = 20;
 /** Match sorting scores this many of the newest results in memory. */
-export const MATCH_POOL = 300;
+export const MATCH_POOL = 100;
 
 const multi = <T extends string>(values: readonly T[]) =>
   z

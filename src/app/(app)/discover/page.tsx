@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { Compass, Info, Plus, Search } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
@@ -10,7 +11,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { SORTS, describeSearch, effectiveSort, parseDiscoverParams, toQueryString } from "@/lib/discovery-params";
+import { MATCH_POOL, SORTS, describeSearch, effectiveSort, parseDiscoverParams, toQueryString, type DiscoverParams } from "@/lib/discovery-params";
 import { createClient } from "@/lib/supabase/server";
 import { searchOpportunities } from "@/server/discovery";
 
@@ -22,16 +23,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   const sort = effectiveSort(params);
 
   const supabase = await createClient();
-  const [{ data: sources }, result] = await Promise.all([
-    supabase.from("opportunity_sources").select("key, name, status, last_success_at").order("name"),
-    searchOpportunities(user.id, params).then(
-      (r) => ({ ok: true as const, ...r }),
-      (e: Error) => {
-        console.error("[discover]", e);
-        return { ok: false as const };
-      },
-    ),
-  ]);
+  const { data: sources } = await supabase.from("opportunity_sources").select("key, name, status, last_success_at").order("name");
   const liveSources = (sources ?? []).filter((s) => s.status === "active" && s.key !== "user_submitted");
   const neverSynced = liveSources.every((s) => !s.last_success_at);
   const filtersActive = toQueryString({ ...params, q: "", sort: null, page: 1 }) !== "";
@@ -99,6 +91,49 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
         </aside>
 
         <section aria-live="polite" className="min-w-0 space-y-4">
+          <Suspense key={toQueryString(params)} fallback={<ResultsSkeleton />}>
+            <DiscoverResults userId={user.id} params={params} sort={sort} neverSynced={neverSynced} filtersActive={filtersActive} />
+          </Suspense>
+          <FreelanceMarketplaces keyword={params.q} />
+        </section>
+      </div>
+    </>
+  );
+}
+
+function ResultsSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading opportunities">
+      <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="h-32 animate-pulse rounded-xl bg-muted" />
+      ))}
+    </div>
+  );
+}
+
+async function DiscoverResults({
+  userId,
+  params,
+  sort,
+  neverSynced,
+  filtersActive,
+}: {
+  userId: string;
+  params: DiscoverParams;
+  sort: string;
+  neverSynced: boolean;
+  filtersActive: boolean;
+}) {
+  const result = await searchOpportunities(userId, params).then(
+    (r) => ({ ok: true as const, ...r }),
+    (e: Error) => {
+      console.error("[discover]", e);
+      return { ok: false as const };
+    },
+  );
+  return (
+    <>
           {!result.ok ? (
             <Alert tone="error">We couldn&apos;t load opportunities right now. Refresh to try again.</Alert>
           ) : result.total === 0 ? (
@@ -132,10 +167,10 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
             <>
               <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-ink-soft">
                 <p>
-                  {result.total.toLocaleString("en-GB")} {result.total === 1 ? "opportunity" : "opportunities"}
+                  {result.total > 1000 ? "1,000+" : result.total.toLocaleString("en-GB")} {result.total === 1 ? "opportunity" : "opportunities"}
                   {sort === "match" ? ", best matches first" : ""}
                 </p>
-                {result.matchCapped ? <p className="text-xs text-ink-faint">Ranking the 300 newest results by match.</p> : null}
+                {result.matchCapped ? <p className="text-xs text-ink-faint">Ranking the {MATCH_POOL} newest results by match.</p> : null}
               </div>
               {result.degraded ? (
                 <Alert tone="info">Search is busy right now, so here are the newest listings. Filters and match scores will be back shortly.</Alert>
@@ -175,9 +210,6 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
               ) : null}
             </>
           )}
-          <FreelanceMarketplaces keyword={params.q} />
-        </section>
-      </div>
     </>
   );
 }
