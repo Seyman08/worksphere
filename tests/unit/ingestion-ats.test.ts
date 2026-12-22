@@ -58,3 +58,28 @@ describe("USAJOBS", () => {
     expect(out[0]!.expiresAt).toContain("2027-01-10");
   });
 });
+
+import { pruneBoards } from "@/server/ingestion/discover-boards";
+import { joobleLocations } from "@/server/ingestion/adapters-boards";
+describe("keeping company board lists clean", () => {
+  it("drops a board after about a week of failing, and forgets failures once it works", () => {
+    let cfg: Record<string, unknown> = { boards: [{ id: "good" }, { id: "gone" }, { id: "a" }, { id: "b" }, { id: "c" }] };
+    for (let i = 0; i < 13; i++) cfg = pruneBoards("greenhouse", cfg, ["gone"])!;
+    expect((cfg.boards as { id: string }[]).map((b) => b.id)).toContain("gone");
+    cfg = pruneBoards("greenhouse", cfg, ["gone"])!;
+    expect((cfg.boards as { id: string }[]).map((b) => b.id)).not.toContain("gone");
+    expect(cfg.boardFails).toEqual({});
+  });
+  it("doesn't count an outage where nearly every board failed", () => {
+    expect(pruneBoards("greenhouse", { boards: ["a", "b", "c", "d", "e"] }, ["a", "b", "c", "d", "e"])).toBeNull();
+  });
+});
+describe("Jooble places", () => {
+  it("always searches Nigeria, the UK and remote, plus two African cities that change each run", () => {
+    const a = joobleLocations(new Date("2026-12-22T06:00:00Z"));
+    const b = joobleLocations(new Date("2026-12-22T18:00:00Z"));
+    expect(a.slice(0, 3)).toEqual(["Nigeria", "United Kingdom", "Remote"]);
+    expect(a).toHaveLength(5);
+    expect(a.slice(3)).not.toEqual(b.slice(3));
+  });
+});

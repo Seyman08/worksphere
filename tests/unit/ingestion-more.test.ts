@@ -15,11 +15,15 @@ describe("Himalayas", () => {
     const calls: string[] = [];
     const out = await ADAPTERS.himalayas!.fetchListings({ queries: ["front end developer"] }, async (u) => {
       calls.push(u);
+      if (u.includes("country=NG")) return { jobs: [hJob("ng1", "Customer Support (Nigeria)")] };
+      if (u.includes("country=")) return { jobs: [] };
       if (u.includes("/search")) return { jobs: [hJob("b", "Frontend Engineer"), hJob("a", "Senior Front End Developer")] };
       return u.includes("offset=0") ? { jobs: [hJob("a", "Senior Front End Developer"), hJob("x", "Old", { expiryDate: now - 10 })] } : { jobs: [] };
     }, noLog);
     expect(calls.some((c) => c.includes("q=front%20end%20developer"))).toBe(true);
-    expect(out.map((j) => j.title).sort()).toEqual(["Frontend Engineer", "Senior Front End Developer", "Senior Front End Developer"]);
+    expect(out.map((j) => j.title).sort()).toEqual(["Customer Support (Nigeria)", "Frontend Engineer", "Senior Front End Developer", "Senior Front End Developer"]);
+    expect(calls.some((c) => c.includes("country=NG"))).toBe(true);
+    expect(calls.some((c) => c.includes("country=KE"))).toBe(true);
     const item = toIngestItem(out[0]!)!;
     expect(item.opportunity).toMatchObject({ arrangement: "remote", apply_url: expect.stringContaining("himalayas.app") });
   });

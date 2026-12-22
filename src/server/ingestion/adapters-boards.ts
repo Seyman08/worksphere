@@ -36,6 +36,19 @@ function locations(config: Record<string, unknown>, fallback: string[]): string[
   return (l.length ? l : fallback).slice(0, 10);
 }
 
+/**
+ * Places Jooble is searched in. A few are searched every run (Nigeria, the
+ * UK, remote); African cities rotate, a couple each run, so each is covered
+ * every few days without going over Jooble's limits.
+ */
+export const JOOBLE_ALWAYS = ["Nigeria", "United Kingdom", "Remote"];
+export const JOOBLE_ROTATING = ["Lagos", "Abuja", "Port Harcourt", "Ibadan", "Kano", "Enugu", "Accra", "Nairobi", "Johannesburg", "Cape Town", "Kigali", "Kampala", "Cairo", "Casablanca", "Dar es Salaam", "Addis Ababa"];
+export function joobleLocations(now = new Date()): string[] {
+  const slot = Math.floor(now.getTime() / (12 * 3_600_000));
+  const pick = [0, 1].map((i) => JOOBLE_ROTATING[(slot * 2 + i) % JOOBLE_ROTATING.length]!);
+  return [...JOOBLE_ALWAYS, ...pick];
+}
+
 function collect<T>(items: unknown[], schema: z.ZodType<T>, map: (r: T) => ParsedListing | null): { out: ParsedListing[]; invalid: number } {
   const out: ParsedListing[] = [];
   let invalid = 0;
@@ -344,8 +357,8 @@ export const jooble: SourceAdapter = {
     const key = encodeURIComponent(process.env.JOOBLE_API_KEY!.trim());
     const out: ParsedListing[] = [];
     let invalid = 0;
-    for (const location of locations(config, ["United Kingdom", "Nigeria", "Remote"])) {
-      for (const q of queries(config, 20)) {
+    for (const location of Array.isArray(config.locations) && config.locations.length ? locations(config, []) : joobleLocations()) {
+      for (const q of queries(config, 12)) {
         try {
           const data = (await fetchJson(`https://jooble.org/api/${key}`, { method: "POST", body: { keywords: q, location: location === "Remote" ? "" : location, page: 1 } })) as { jobs?: unknown[] };
           const r = collect(Array.isArray(data?.jobs) ? data.jobs : [], joobleJob, (j) => {

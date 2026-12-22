@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normaliseSupabaseUrl } from "@/lib/env";
 import { ADAPTERS, missingEnv } from "./adapters";
 import { createFetchJson } from "./http";
+import { pruneBoards } from "./discover-boards";
 import { toIngestItem } from "./transform";
 import type { FetchJson, IngestItem } from "./types";
 
@@ -153,9 +154,11 @@ async function syncSource(
     }
 
     if (failedBoards.length && result.status === "succeeded") result.status = "partial";
+    // Company boards that keep failing (gone or renamed) are dropped after about a week.
+    const pruned = pruneBoards(source.key, source.config ?? {}, failedBoards);
     await db
       .from("opportunity_sources")
-      .update({ last_synced_at: new Date().toISOString(), last_success_at: new Date().toISOString(), consecutive_failures: 0 })
+      .update({ last_synced_at: new Date().toISOString(), last_success_at: new Date().toISOString(), consecutive_failures: 0, ...(pruned ? { config: pruned } : {}) })
       .eq("id", source.id);
   } catch (error) {
     result.status = "failed";

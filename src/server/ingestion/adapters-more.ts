@@ -34,6 +34,9 @@ const himalayasJob = z.object({
   categories: z.array(z.string()).nullish(),
 });
 
+/** African countries searched on Himalayas each run, with how many pages (20 jobs each). */
+const AFRICA_COUNTRIES: [string, number][] = [["NG", 5], ["KE", 3], ["ZA", 3], ["GH", 2], ["EG", 2], ["RW", 1], ["UG", 1], ["TZ", 1], ["ET", 1], ["MA", 1]];
+
 const unix = (s: number | null | undefined) => (s && s > 0 ? new Date(s * 1000).toISOString() : null);
 
 export const himalayas: SourceAdapter = {
@@ -48,9 +51,9 @@ export const himalayas: SourceAdapter = {
     };
     // Newest jobs across every kind of remote work (skipped for one person's search).
     let offset = 0;
-    for (let page = 0; page < (config.searchOnly ? 0 : 15); page++) {
+    for (let page = 0; page < (config.searchOnly ? 0 : 25); page++) {
       try {
-        const jobs = await get(`https://himalayas.app/jobs/api?limit=100&offset=${offset}`);
+        const jobs = await get(`https://himalayas.app/jobs/api?limit=20&offset=${offset}`);
         raw.push(...jobs);
         if (!jobs.length) break;
         offset += jobs.length;
@@ -67,6 +70,21 @@ export const himalayas: SourceAdapter = {
       } catch (e) {
         (fail ?? log)(`Himalayas "${q}": ${(e as Error).message}`);
         if (/ 429 /.test(` ${(e as Error).message} `)) break;
+      }
+    }
+    // Remote jobs open to people in Nigeria and across Africa.
+    if (!config.searchOnly) {
+      for (const [cc, pages] of AFRICA_COUNTRIES) {
+        for (let page = 1; page <= pages; page++) {
+          try {
+            const jobs = await get(`https://himalayas.app/jobs/api/search?country=${cc}&exclude_worldwide=true&sort=recent&page=${page}`);
+            raw.push(...jobs);
+            if (jobs.length < 20) break;
+          } catch (e) {
+            (fail ?? log)(`Himalayas ${cc}: ${(e as Error).message}`);
+            break;
+          }
+        }
       }
     }
     const out: ParsedListing[] = [];

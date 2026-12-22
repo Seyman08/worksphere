@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /** Where each company-board connector keeps its list, and how many it may hold. */
-const LISTS: Record<string, { field: string; max: number }> = {
+export const LISTS: Record<string, { field: string; max: number }> = {
   greenhouse: { field: "boards", max: 900 },
   lever: { field: "sites", max: 500 },
   ashby: { field: "boards", max: 500 },
@@ -43,4 +43,30 @@ export async function discoverCompanyBoards(db: SupabaseClient, log: (m: string)
     }
   }
   return { added };
+}
+
+/** Days of runs (twice a day) a company board may fail in a row before it's dropped. */
+const DROP_AFTER = 14;
+
+/**
+ * After a run: counts each company board's failures in a row and drops ones
+ * that have failed for about a week (gone, renamed, or never existed). If
+ * nearly every board failed at once, that's an outage, so nothing is counted.
+ */
+export function pruneBoards(sourceKey: string, config: Record<string, unknown>, failed: string[]): Record<string, unknown> | null {
+  const spec = LISTS[sourceKey];
+  if (!spec) return null;
+  const list = (Array.isArray(config[spec.field]) ? (config[spec.field] as unknown[]) : []).map((b) => (typeof b === "string" ? { id: b } : (b as { id: string })));
+  if (!list.length) return null;
+  const bad = new Set(failed.filter(Boolean).map((f) => f.toLowerCase()));
+  if (list.length >= 5 && bad.size >= list.length * 0.8) return null;
+  const fails: Record<string, number> = { ...((config.boardFails as Record<string, number>) ?? {}) };
+  for (const b of list) {
+    const id = String(b.id).toLowerCase();
+    if (bad.has(id)) fails[id] = (fails[id] ?? 0) + 1;
+    else delete fails[id];
+  }
+  const keep = list.filter((b) => (fails[String(b.id).toLowerCase()] ?? 0) < DROP_AFTER);
+  for (const id of Object.keys(fails)) if (!keep.some((b) => String(b.id).toLowerCase() === id)) delete fails[id];
+  return { ...config, [spec.field]: keep, boardFails: fails };
 }
