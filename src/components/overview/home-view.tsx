@@ -239,14 +239,16 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
           {more.length ? (
             <ul className="grid gap-3 sm:grid-cols-3">
               {more.map((r, i) => (
-                <li key={r.id} className="animate-rise-in" style={{ animationDelay: `${i * 60}ms` }}>
+                <li key={r.id} className="min-w-0 animate-rise-in" style={{ animationDelay: `${i * 60}ms` }}>
                   <Link
                     href={`/discover/${r.id}`}
                     className="flex h-full items-center gap-3 rounded-3xl bg-surface p-4 shadow-[0_12px_26px_-22px_rgb(47_95_214/0.6)] transition-transform duration-200 hover:-translate-y-0.5 sm:flex-col sm:items-start"
                   >
                     <JobInitial name={r.organisation_name ?? r.title} i={i} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-black">{r.title}</p>
+                    <div className="min-w-0 flex-1 sm:w-full">
+                      <p className="line-clamp-2 break-words font-black leading-snug" title={r.title}>
+                        {r.title}
+                      </p>
                       <p className="truncate text-sm font-bold text-ink-soft">{[r.organisation_name, payFor(r)].filter(Boolean).join(" · ")}</p>
                     </div>
                     <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-black", (r.match.score ?? 0) >= 80 ? "bg-success-50 text-success-900" : "bg-sun text-sun-ink")}>

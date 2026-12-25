@@ -417,7 +417,7 @@ All need `Authorization: Bearer CRON_SECRET` (Vercel adds it automatically). Ver
 1. Push the repo to GitHub. CI runs lint, typecheck, tests and the build on every push.
 2. Import the repo in Vercel and add the environment variables from the table above.
 3. Run `npx supabase db push --remote` against the production project, then repeat the Auth configuration in step 3 with your production domain.
-4. In Vercel, set **Settings → Functions → Region** to match your Supabase region (London → `lhr1`, Frankfurt → `fra1`) so database calls stay fast for users worldwide.
+4. In Vercel, set **Settings → Functions → Region** to match your Supabase region (Ireland, eu-west-1 → `dub1`, which this project uses; London → `lhr1`; Frankfurt → `fra1`) so database calls stay fast for users worldwide.
 5. Vercel provides HTTPS automatically. Add your custom domain under Project → Domains.
 
 **Rolling back:** in Vercel, redeploy the previous deployment ("Promote to Production"). Database migrations only move forward, so to undo a schema change, write a new migration that reverses it. Back up with Supabase's daily backups (Pro plan) or `npx supabase db dump` before risky migrations.

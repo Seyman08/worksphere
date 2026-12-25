@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
@@ -216,23 +217,26 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
     .filter((r) => r.match.score !== null && r.match.score >= MIN_BEST_SCORE)
     .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
 
-  // Before showing the top ones, check again any whose proof is older than
-  // 12 hours (company live boards are proof already). Anything not confirmed
-  // open right now is dropped, so Home never shows a closed job.
+  // Every job here already has fresh proof it's open (search requires it). Ones
+  // not re-checked in 12 hours are checked again in the background, after the
+  // page has loaded, so nobody waits on other websites; a job found closed
+  // drops off on the next visit. (Company live boards are proof already.)
   const admin = createAdminClient();
   const stale = (r: SearchRow) =>
     !r.source_key || !LIVE_BOARD_SOURCES.includes(r.source_key)
       ? !r.liveness_checked_at || Date.now() - new Date(r.liveness_checked_at).getTime() > 12 * 3_600_000
       : false;
-  const head = ranked.slice(0, Math.min(limit + 4, 10));
-  const results = await Promise.all(
-    head.map(async (r) => {
-      if (r.source_key === "worksphere" || r.is_user_submitted || !stale(r)) return r;
-      const l = await checkOne(admin, r, 5000).catch(() => null);
-      return l?.result === "open" ? { ...r, liveness_result: "open", liveness_checked_at: new Date().toISOString() } : null;
-    }),
-  );
-  let rows = results.filter((r): r is (typeof head)[number] => r !== null).slice(0, limit);
+  const head = ranked.slice(0, limit);
+  const recheck = head.filter((r) => r.source_key !== "worksphere" && !r.is_user_submitted && stale(r));
+  if (recheck.length) {
+    try {
+      after(() => Promise.all(recheck.map((r) => checkOne(admin, r, 8000).catch(() => null))).then(() => undefined));
+    } catch {
+      // Outside a request (tests, scripts): nothing to schedule.
+    }
+  }
+  const results = head;
+  let rows = results.slice(0, limit);
 
   if (rows.length) {
     const { data: saved } = await supabase.from("saved_opportunities").select("opportunity_id").eq("user_id", userId).in("opportunity_id", rows.map((r) => r.id));
