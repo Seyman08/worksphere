@@ -26,3 +26,12 @@ describe("public job search", () => {
     expect(parsePublicSearch({ where: "mars" }).where).toBeNull();
   });
 });
+
+describe("way of working", () => {
+  it("counts jobs that only give a city as on-site", async () => {
+    const { arrangementsFor } = await import("@/server/public/search");
+    expect(arrangementsFor("on_site")).toEqual(["on_site", "unspecified"]);
+    expect(arrangementsFor("remote")).toEqual(["remote"]);
+    expect(arrangementsFor(null)).toBeNull();
+  });
+});

@@ -32,6 +32,15 @@ export type PlaceKey = RegionKey;
 export const WORK_KEYS = ["remote", "on_site", "hybrid"] as const;
 export type PublicWork = (typeof WORK_KEYS)[number];
 
+/**
+ * The arrangements a choice matches. Company boards often give only a city
+ * ("Lagos, Nigeria") without saying on-site or remote: those count as on-site.
+ */
+export function arrangementsFor(work: PublicWork | null): string[] | null {
+  if (!work) return null;
+  return work === "on_site" ? ["on_site", "unspecified"] : [work];
+}
+
 export function parsePublicSearch(sp: Record<string, string | string[] | undefined>) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const q = one(sp.q).trim().slice(0, 120);
@@ -82,12 +91,12 @@ async function mixedWorldList(page: number, work: PublicWork | null) {
   const admin = createAdminClient();
   const per = Math.ceil((PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES) / 6);
   const [everything, ...slices] = await Promise.all([
-    searchRows(admin, { p_limit: 1, p_arrangements: work ? [work] : null }),
+    searchRows(admin, { p_limit: 1, p_arrangements: arrangementsFor(work) }),
     // With Remote/On-site/Hybrid chosen, every slice is that kind of work.
     ...REGION_KEYS.filter((k) => !(work && k === "remote")).map((k) =>
       searchRows(admin, {
         p_limit: per,
-        p_arrangements: work ? [work] : k === "remote" ? ["remote"] : null,
+        p_arrangements: work ? arrangementsFor(work) : k === "remote" ? ["remote"] : null,
         p_countries: REGIONS[k].countries ? [...REGIONS[k].countries!] : null,
       }).catch(() => [] as PublicListing[]),
     ),
@@ -108,7 +117,7 @@ async function runPublicSearch({ q, where, country, work, page }: ReturnType<typ
   const { data, error } = await admin.rpc("search_opportunities", {
     p_query: typed.rest || null,
     p_place: typed.place,
-    p_arrangements: work ? [work] : null,
+    p_arrangements: arrangementsFor(work),
     p_countries: country ? [country] : place?.countries ? [...place.countries] : typed.country ? [typed.country] : null,
     p_sort: typed.rest ? "relevance" : "newest",
     p_limit: PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES,

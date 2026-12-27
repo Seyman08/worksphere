@@ -147,6 +147,7 @@ async function syncSource(
     log(`${source.key}: fetched ${listings.length} listing(s)`);
 
     const items: IngestItem[] = [];
+    let savedAllSeen = true;
     const seen = new Set<string>();
     for (const listing of listings) {
       const item = toIngestItem(listing);
@@ -159,6 +160,16 @@ async function syncSource(
       seen.add(item.external_id);
       items.push(item);
     }
+
+    // Jobs we already have, unchanged, are marked as seen in one quick step
+    // (only ids and fingerprints are sent); only new and changed jobs are then
+    // saved in full, new ones first, company by company in turn, so if time
+    // runs out every company still has its new jobs in.
+    const sorted = await splitKnown(db, source.id, items, run.saveBy);
+    result.unchanged += sorted.unchanged;
+    items.length = 0;
+    items.push(...takeTurnsByBoard(sorted.fresh), ...takeTurnsByBoard(sorted.changed));
+    if (!sorted.complete) savedAllSeen = false;
 
     const save = async (batch: IngestItem[]) => {
       const { data, error } = await db.rpc("ingest_batch", { p_source: source.id, p_items: batch });
@@ -200,7 +211,7 @@ async function syncSource(
 
     // A cut-short fetch we can't pin to a board means the list is incomplete: close nothing this time.
     const incomplete = ranOutOfTime && unreachedBoards.some((b) => !b);
-    if (result.status === "succeeded" && !incomplete && savedAll) {
+    if (result.status === "succeeded" && !incomplete && savedAll && savedAllSeen) {
       const { data: expired, error } = await db.rpc("expire_stale_opportunities", {
         p_source: source.id,
         p_run_started: started.toISOString(),
@@ -248,4 +259,67 @@ async function syncSource(
   }
   log(`${source.key}: ${result.status} (new ${result.created}, updated ${result.updated}, unchanged ${result.unchanged}, duplicates ${result.duplicates}, expired ${result.expired})`);
   return result;
+}
+
+/**
+ * One job from each company board, then the next round, and so on. Jobs from a
+ * feed with no boards keep their order. Board = the part of the id before ":".
+ */
+export function takeTurnsByBoard<T extends { external_id: string }>(items: T[]): T[] {
+  const byBoard = new Map<string, T[]>();
+  for (const item of items) {
+    const cut = item.external_id.indexOf(":");
+    const board = cut > 0 ? item.external_id.slice(0, cut) : "";
+    const list = byBoard.get(board);
+    if (list) list.push(item);
+    else byBoard.set(board, [item]);
+  }
+  if (byBoard.size < 2) return items;
+  const queues = [...byBoard.values()];
+  const out: T[] = [];
+  for (let round = 0; out.length < items.length; round++) for (const q of queues) if (round < q.length) out.push(q[round]!);
+  return out;
+}
+
+const SEEN_CHUNK = 2000;
+
+/**
+ * Sorts a run's jobs into new, changed and unchanged, marking the unchanged
+ * ones as seen on the way. If the quick check isn't available (or fails),
+ * everything is treated as needing a full save, as before.
+ */
+async function splitKnown(db: SupabaseClient, sourceId: string, items: IngestItem[], saveBy?: number) {
+  const byId = new Map(items.map((i) => [i.external_id, i]));
+  const fresh: IngestItem[] = [];
+  const changed: IngestItem[] = [];
+  let unchanged = 0;
+  let complete = true;
+  for (let i = 0; i < items.length; i += SEEN_CHUNK) {
+    const chunk = items.slice(i, i + SEEN_CHUNK);
+    if (saveBy && Date.now() > saveBy) {
+      // No time to check the rest: they count as not seen this run.
+      complete = false;
+      break;
+    }
+    const { data, error } = await db.rpc("ingest_seen", {
+      p_source: sourceId,
+      p_items: chunk.map((c) => ({ external_id: c.external_id, content_hash: c.content_hash })),
+    });
+    if (error || !data) {
+      // Fall back to saving these in full.
+      changed.push(...chunk);
+      continue;
+    }
+    const r = data as { unchanged: number; new: string[]; changed: string[] };
+    unchanged += Number(r.unchanged ?? 0);
+    for (const id of r.new ?? []) {
+      const item = byId.get(id);
+      if (item) fresh.push(item);
+    }
+    for (const id of r.changed ?? []) {
+      const item = byId.get(id);
+      if (item) changed.push(item);
+    }
+  }
+  return { fresh, changed, unchanged, complete };
 }

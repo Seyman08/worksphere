@@ -33,3 +33,10 @@ describe("regions", () => {
     expect(toSearchArgs(parseDiscoverParams({})).p_countries).toBeNull();
   });
 });
+
+describe("Discover's On-site filter", () => {
+  it("includes jobs that only give a city", () => {
+    expect(toSearchArgs(parseDiscoverParams({ work: "on_site" })).p_arrangements).toEqual(["on_site", "unspecified"]);
+    expect(toSearchArgs(parseDiscoverParams({ work: "hybrid" })).p_arrangements).toEqual(["hybrid"]);
+  });
+});

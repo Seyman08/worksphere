@@ -109,7 +109,8 @@ export function toSearchArgs(p: DiscoverParams) {
     p_query: where.rest || null,
     p_place: where.place,
     p_categories: p.type.length ? p.type : null,
-    p_arrangements: work.length ? work : null,
+    // A job giving only a city (no on-site/remote stated) counts as on-site.
+    p_arrangements: work.length ? (work.includes("on_site") ? [...work, "unspecified"] : work) : null,
     p_countries: p.country ? [p.country] : regionCountries ?? (where.country ? [where.country] : null),
     p_employment_types: p.etype.length ? p.etype : null,
     p_seniority: p.level.length ? p.level : null,
