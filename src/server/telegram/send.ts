@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { publicEnv } from "@/lib/env";
+import { userHasFeature } from "@/lib/entitlements";
 
 /**
  * Telegram alerts through a bot you create with @BotFather. Needs
@@ -47,6 +48,8 @@ export async function notifyTelegram(admin: SupabaseClient, userId: string, n: {
   try {
     const { data } = await admin.from("telegram_links").select("chat_id, enabled").eq("user_id", userId).maybeSingle();
     if (!data?.enabled) return false;
+    // Telegram is a Premium feature. The link is kept, so it works again on upgrade.
+    if (!(await userHasFeature(admin, userId, "telegram"))) return false;
     const base = publicEnv.siteUrl;
     const text = [`<b>${esc(n.title)}</b>`, ...(n.lines ?? []).map(esc)].join("\n");
     const url = n.link ? (n.link.startsWith("http") ? n.link : `${base}${n.link}`) : undefined;

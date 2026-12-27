@@ -15,8 +15,7 @@ import { MATCH_POOL, SORTS, describeSearch, effectiveSort, parseDiscoverParams, 
 import { createClient } from "@/lib/supabase/server";
 import { loadMatchProfile, searchOpportunities } from "@/server/discovery";
 import { SearchSuggest } from "@/components/discover/search-suggest";
-import { RegionChips } from "@/components/discover/region-chips";
-import { regionForCountry, type RegionKey } from "@/lib/regions";
+import { PlaceBar } from "@/components/discover/place-bar";
 import { visitorCountry } from "@/server/location";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -30,7 +29,8 @@ export const metadata: Metadata = { title: "Discover" };
 
 export default async function DiscoverPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireOnboardedUser();
-  const params = parseDiscoverParams(await searchParams);
+  const raw = await searchParams;
+  const params = parseDiscoverParams(raw);
   const sort = effectiveSort(params);
 
   const supabase = await createClient();
@@ -41,9 +41,9 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
   ]);
   const liveSources = (sources ?? []).filter((s) => s.status === "active" && s.key !== "user_submitted");
   const neverSynced = liveSources.every((s) => !s.last_success_at);
-  const filtersActive = toQueryString({ ...params, q: "", sort: null, page: 1, region: null }) !== "";
-  const nearYou = regionForCountry(await visitorCountry(user.id).catch(() => null));
-  const regionHref = (region: RegionKey | null) => `/discover${toQueryString({ ...params, region, country: null, page: 1 })}`;
+  const filtersActive = toQueryString({ ...params, q: "", sort: null, page: 1, region: null, country: null, work: [] }) !== "";
+  const nearCountry = await visitorCountry(user.id).catch(() => null);
+  const query = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string | string[]] => e[1] !== undefined));
 
   return (
     <>
@@ -93,7 +93,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
       </form>
 
       <div className="-mt-3 mb-6">
-        <RegionChips active={params.region} country={params.country} nearYou={nearYou} hrefFor={regionHref} />
+        <PlaceBar path="/discover" query={query} country={params.country} work={params.work.length === 1 ? (params.work[0] ?? null) : null} nearCountry={nearCountry} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[240px_1fr]">

@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/app/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireOnboardedUser } from "@/lib/auth/session";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { userHasFeature } from "@/lib/entitlements";
 import { InstallApp, PushToggle } from "@/components/pwa/app-controls";
 import { AccountForm, DangerZone, NotificationForm, SessionsCard } from "./settings-forms";
 import { TelegramCard } from "./telegram-card";
@@ -22,7 +23,10 @@ export default async function SettingsPage() {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const { data: tg } = await supabase.from("telegram_links").select("enabled, username").eq("user_id", user.id).maybeSingle();
+  const [{ data: tg }, telegramAllowed] = await Promise.all([
+    supabase.from("telegram_links").select("enabled, username").eq("user_id", user.id).maybeSingle(),
+    userHasFeature(createAdminClient(), user.id, "telegram").catch(() => false),
+  ]);
 
   return (
     <>
@@ -70,10 +74,10 @@ export default async function SettingsPage() {
         <Card id="telegram">
           <CardHeader>
             <CardTitle>Telegram</CardTitle>
-            <CardDescription>Job alerts in Telegram, free.</CardDescription>
+            <CardDescription>Job alerts, reminders and employer replies in Telegram. Part of Premium.</CardDescription>
           </CardHeader>
           <CardContent>
-            <TelegramCard available={telegramConfigured()} linked={Boolean(tg)} enabled={tg?.enabled ?? false} username={(tg?.username as string | null) ?? null} />
+            <TelegramCard available={telegramConfigured()} premium={telegramAllowed} linked={Boolean(tg)} enabled={tg?.enabled ?? false} username={(tg?.username as string | null) ?? null} />
           </CardContent>
         </Card>
 

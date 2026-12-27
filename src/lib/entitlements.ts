@@ -55,3 +55,21 @@ async function planEntitlements(supabase: SupabaseClient, userId: string): Promi
   return { planCode: "free", limits: (free?.limits as Limits) ?? {}, features: (free?.features as Features) ?? {} };
 }
 
+
+/**
+ * Whether a user's plan includes a feature, for server jobs that run without
+ * their session (alerts, Telegram). While payments are off everyone has the
+ * top plan's features, so this is true for all.
+ */
+export async function userHasFeature(admin: SupabaseClient, userId: string, feature: string): Promise<boolean> {
+  if (!billingConfigured()) return true;
+  const { data: sub } = await admin
+    .from("subscriptions")
+    .select("status, subscription_plans(features)")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const raw = sub?.subscription_plans as unknown;
+  const plan = (Array.isArray(raw) ? raw[0] : raw) as { features: Features } | null | undefined;
+  if (!sub || !plan || !ACTIVE_STATUSES.has(sub.status)) return false;
+  return plan.features?.[feature] === true;
+}

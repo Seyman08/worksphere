@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/marketing/site-header";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
+import { PLANS } from "@/lib/plans";
 import { PRICES, formatPrice, type Currency } from "@/lib/pricing";
 import { visitorCurrency } from "@/server/location";
 
@@ -11,27 +12,6 @@ export const metadata: Metadata = {
   title: "Pricing",
   description: "Worksphere is free while we're new. See what the Free, Pro and Premium plans and job posts will cost later.",
 };
-
-const PLANS = [
-  {
-    key: "free",
-    name: "Free",
-    blurb: "Everything you need to find open jobs and keep track.",
-    features: ["Every job checked open", "Your best match every day", "Job alerts, also in Telegram", "Track up to 25 applications", "Save up to 50 jobs", "Fill your profile from your CV"],
-  },
-  {
-    key: "pro",
-    name: "Pro",
-    blurb: "For an active search, with AI help for each application.",
-    features: ["Everything in Free", "100 AI uses a month: tailored CV, cover letter, interview prep", "Track up to 500 applications", "5 versions of your CV", "Insights on what's working"],
-  },
-  {
-    key: "premium",
-    name: "Premium",
-    blurb: "For heavy searches and freelancers juggling many clients.",
-    features: ["Everything in Pro", "1,000 AI uses a month", "Connect your email inbox to your applications", "20 versions of your CV", "Track up to 5,000 applications"],
-  },
-] as const;
 
 function price(key: "free" | "pro" | "premium", currency: Currency) {
   if (key === "free") return { now: formatPrice(0, currency), later: null };

@@ -29,27 +29,35 @@ export const PUBLIC_MAX_PAGES = 5;
 export const PLACES = REGIONS;
 export type PlaceKey = RegionKey;
 
+export const WORK_KEYS = ["remote", "on_site", "hybrid"] as const;
+export type PublicWork = (typeof WORK_KEYS)[number];
+
 export function parsePublicSearch(sp: Record<string, string | string[] | undefined>) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const q = one(sp.q).trim().slice(0, 120);
   const w = one(sp.where).toLowerCase();
-  const where = isRegion(w) ? w : null;
   const c = one(sp.country).toUpperCase();
-  const country = /^[A-Z]{2}$/.test(c) ? c : null;
+  // Older links used ?where=ng / uk / remote: they still work.
+  const fromWhere = w === "ng" ? "NG" : w === "uk" ? "GB" : null;
+  const country = /^[A-Z]{2}$/.test(c) ? c : fromWhere;
+  const where = (!country && isRegion(w) && w !== "remote" && w !== "ng" && w !== "uk" ? w : null) as PlaceKey | null;
+  const k = one(sp.work).toLowerCase();
+  const work: PublicWork | null = WORK_KEYS.includes(k as PublicWork) ? (k as PublicWork) : w === "remote" ? "remote" : null;
   const page = Math.min(PUBLIC_MAX_PAGES, Math.max(1, Number.parseInt(one(sp.page), 10) || 1));
-  return { q, where, country, page };
+  return { q, where, country, work, page };
 }
 
 /** Open, public jobs only: the search itself hides personal listings and anything not proven open. */
 export async function searchPublicJobs(params: ReturnType<typeof parsePublicSearch>) {
   // The plain lists (no search words) are the same for everyone: keep them for 10 minutes.
-  if (!params.q) return cachedPlaceList(params.where ?? "all", params.country ?? "", params.page);
+  if (!params.q) return cachedPlaceList(params.where ?? "all", params.country ?? "", params.work ?? "", params.page);
   return runPublicSearch(params);
 }
 
 const cachedPlaceList = unstable_cache(
-  (where: string, country: string, page: number) => runPublicSearch({ q: "", where: where === "all" ? null : (where as PlaceKey), country: country || null, page }),
-  ["public-jobs-list"],
+  (where: string, country: string, work: string, page: number) =>
+    runPublicSearch({ q: "", where: where === "all" ? null : (where as PlaceKey), country: country || null, work: (work || null) as PublicWork | null, page }),
+  ["public-jobs-list-v2"],
   { revalidate: 600 },
 );
 
@@ -70,15 +78,16 @@ async function searchRows(admin: Rpc, args: Record<string, unknown>) {
  * fill the page (e.g. thousands of new Swedish jobs in a day), so each part of
  * the world is fetched on its own and the slices are dealt out in turn.
  */
-async function mixedWorldList(page: number) {
+async function mixedWorldList(page: number, work: PublicWork | null) {
   const admin = createAdminClient();
   const per = Math.ceil((PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES) / 6);
   const [everything, ...slices] = await Promise.all([
-    searchRows(admin, { p_limit: 1 }),
-    ...REGION_KEYS.map((k) =>
+    searchRows(admin, { p_limit: 1, p_arrangements: work ? [work] : null }),
+    // With Remote/On-site/Hybrid chosen, every slice is that kind of work.
+    ...REGION_KEYS.filter((k) => !(work && k === "remote")).map((k) =>
       searchRows(admin, {
         p_limit: per,
-        p_arrangements: k === "remote" ? ["remote"] : null,
+        p_arrangements: work ? [work] : k === "remote" ? ["remote"] : null,
         p_countries: REGIONS[k].countries ? [...REGIONS[k].countries!] : null,
       }).catch(() => [] as PublicListing[]),
     ),
@@ -90,8 +99,8 @@ async function mixedWorldList(page: number) {
   return { rows: ordered.slice(start, start + PUBLIC_PAGE_SIZE), total: everything[0]?.total_count ?? unique.length, shown: ordered.length };
 }
 
-async function runPublicSearch({ q, where, country, page }: ReturnType<typeof parsePublicSearch>) {
-  if (!q && !where && !country) return mixedWorldList(page);
+async function runPublicSearch({ q, where, country, work, page }: ReturnType<typeof parsePublicSearch>) {
+  if (!q && !where && !country) return mixedWorldList(page, work);
   const place = where ? PLACES[where] : null;
   // A town or city in the search ("nurse Lagos") filters to jobs located there.
   const typed = extractPlace(q);
@@ -99,7 +108,7 @@ async function runPublicSearch({ q, where, country, page }: ReturnType<typeof pa
   const { data, error } = await admin.rpc("search_opportunities", {
     p_query: typed.rest || null,
     p_place: typed.place,
-    p_arrangements: where === "remote" ? ["remote"] : null,
+    p_arrangements: work ? [work] : null,
     p_countries: country ? [country] : place?.countries ? [...place.countries] : typed.country ? [typed.country] : null,
     p_sort: typed.rest ? "relevance" : "newest",
     p_limit: PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES,

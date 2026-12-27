@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { userHasFeature } from "@/lib/entitlements";
 import { botUsername, telegramConfigured } from "./send";
 
 type Result<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; message: string };
@@ -19,6 +20,7 @@ export async function startTelegramLink(): Promise<Result<{ url: string }>> {
   const { id } = await userId();
   if (!id) return { ok: false, message: "Your session has ended. Sign in again." };
   const admin = createAdminClient();
+  if (!(await userHasFeature(admin, id, "telegram"))) return { ok: false, message: "Telegram alerts come with Premium." };
   const token = randomBytes(18).toString("base64url");
   await admin.from("telegram_link_tokens").delete().eq("user_id", id);
   const { error } = await admin.from("telegram_link_tokens").insert({ token, user_id: id });

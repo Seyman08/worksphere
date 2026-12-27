@@ -7,6 +7,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { SiteFooter } from "@/components/marketing/site-header";
 import { getCurrentUser } from "@/lib/auth/session";
 import { publicEnv } from "@/lib/env";
+import { planByKey } from "@/lib/plans";
+import { PRICES, formatPrice, type Currency } from "@/lib/pricing";
+import { visitorCurrency } from "@/server/location";
 
 export const metadata: Metadata = {
   title: { absolute: `${PRODUCT_NAME}: find jobs that are still open` },
@@ -42,7 +45,7 @@ const STEPS = [
 
 const EXTRAS = [
   { icon: KanbanSquare, text: "A tracker for every application and freelance proposal" },
-  { icon: Send, text: "Job alerts in Telegram, free" },
+  { icon: Send, text: "Job alerts in Telegram with Premium" },
   { icon: Building2, text: "Follow companies and hear about their new jobs" },
   { icon: BellRing, text: "Pick up where you left off, on any device" },
   { icon: FileText, text: "All your CVs and letters in one private place" },
@@ -50,7 +53,10 @@ const EXTRAS = [
 ];
 
 export default async function LandingPage() {
-  const user = await getCurrentUser().catch(() => null);
+  const [user, currency] = await Promise.all([getCurrentUser().catch(() => null), visitorCurrency().catch(() => "gbp" as Currency)]);
+  const free = planByKey("free");
+  const premium = planByKey("premium");
+  const premiumLater = formatPrice(PRICES[currency].premium.month, currency);
   const start = user ? { href: "/overview", label: "Go to my Home" } : { href: "/signup", label: "Get started free" };
 
   return (
@@ -179,6 +185,51 @@ export default async function LandingPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        {/* Free and Premium side by side. */}
+        <section aria-labelledby="plans" className="mx-auto max-w-6xl px-4 pb-14 sm:px-6">
+          <h2 id="plans" className="text-2xl font-black sm:text-3xl">Free, or Premium</h2>
+          <p className="mt-2 max-w-2xl text-sm text-ink-soft">
+            Right now everything is free while we&apos;re new, Premium features included, with 20 AI uses a month. Here&apos;s what each plan
+            gets once paid plans start. Free stays free.
+          </p>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            <div className="flex flex-col rounded-[1.75rem] bg-surface p-6 sm:p-7">
+              <h3 className="text-xl font-black">{free.name}</h3>
+              <p className="mt-1 text-sm text-ink-soft">{free.blurb}</p>
+              <p className="mt-4 text-3xl font-black">{formatPrice(0, currency)}</p>
+              <p className="text-sm font-bold text-ink-soft">always</p>
+              <ul className="mt-5 space-y-2.5 text-sm">
+                {free.features.map((f) => (
+                  <li key={f} className="flex gap-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex flex-col rounded-[1.75rem] bg-brand-600 p-6 text-white sm:p-7">
+              <h3 className="text-xl font-black">{premium.name}</h3>
+              <p className="mt-1 text-sm text-white/85">{premium.blurb}</p>
+              <p className="mt-4 text-3xl font-black">{formatPrice(0, currency)}</p>
+              <p className="text-sm font-bold text-white/85">free while we&apos;re new · later {premiumLater} a month</p>
+              <ul className="mt-5 space-y-2.5 text-sm">
+                {["Everything in Free", "AI tailored CVs and cover letters, written from your real experience", "Interview coach: practise out loud and get feedback", ...premium.features.slice(1)].map((f) => (
+                  <li key={f} className="flex gap-2">
+                    <Check className="mt-0.5 size-4 shrink-0 text-white" aria-hidden />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <p className="mt-4 text-sm text-ink-soft">
+            There&apos;s also Pro in between, with 100 AI uses a month.{" "}
+            <Link href="/pricing" className="font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+              See all plans
+            </Link>
+          </p>
         </section>
 
         {/* Employers. */}

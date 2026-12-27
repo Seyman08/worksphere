@@ -1,13 +1,27 @@
 "use client";
 
 import { Send } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form-controls";
 import { setTelegramEnabled, startTelegramLink, unlinkTelegram } from "@/server/telegram/actions";
 
-export function TelegramCard({ available, linked, enabled, username }: { available: boolean; linked: boolean; enabled: boolean; username: string | null }) {
+export function TelegramCard({
+  available,
+  premium,
+  linked,
+  enabled,
+  username,
+}: {
+  available: boolean;
+  /** Telegram is part of Premium. */
+  premium: boolean;
+  linked: boolean;
+  enabled: boolean;
+  username: string | null;
+}) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ tone: "success" | "error" | "info"; text: string } | null>(null);
@@ -19,6 +33,15 @@ export function TelegramCard({ available, linked, enabled, username }: { availab
     });
 
   if (!available) return <p className="text-sm text-ink-soft">Telegram alerts aren&apos;t switched on for this site yet.</p>;
+  if (!premium)
+    return (
+      <p className="text-sm text-ink-soft">
+        Telegram alerts come with Premium. You still get every alert in the app and by email.{" "}
+        <Link href="/pricing" className="font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+          See Premium
+        </Link>
+      </p>
+    );
   return (
     <div className="space-y-3">
       {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}
