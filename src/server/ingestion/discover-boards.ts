@@ -31,10 +31,13 @@ export async function discoverCompanyBoards(db: SupabaseClient, log: (m: string)
     const config = { ...((src.config as Record<string, unknown>) ?? {}) };
     const list = (Array.isArray(config[field]) ? (config[field] as unknown[]) : []).map((b) => (typeof b === "string" ? { id: b } : (b as { id: string })));
     const have = new Set(list.map((b) => String(b.id).toLowerCase()));
-    const fresh = found.filter((f) => f.ats === src.key && !have.has(f.board.toLowerCase()));
+    // Greenhouse EU boards are kept in the greenhouse list with region "eu".
+    const matches = (f: { ats: string }) => f.ats === src.key || (src.key === "greenhouse" && f.ats === "greenhouse-eu");
+    const fresh = found.filter((f) => matches(f) && !have.has(f.board.toLowerCase()));
     const room = Math.max(0, max - list.length);
     if (!fresh.length || !room) continue;
-    const next = [...list, ...fresh.slice(0, room).map((f) => ({ id: f.board, found: new Date().toISOString().slice(0, 10) }))];
+    const found_ = new Date().toISOString().slice(0, 10);
+    const next = [...list, ...fresh.slice(0, room).map((f) => (f.ats === "greenhouse-eu" ? { id: f.board, region: "eu", found: found_ } : { id: f.board, found: found_ }))];
     const { error: e } = await db.from("opportunity_sources").update({ config: { ...config, [field]: next } }).eq("id", src.id);
     if (e) log(`board discovery ${src.key}: ${e.message}`);
     else {

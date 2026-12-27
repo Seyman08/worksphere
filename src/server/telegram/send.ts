@@ -48,7 +48,7 @@ export async function notifyTelegram(admin: SupabaseClient, userId: string, n: {
   try {
     const { data } = await admin.from("telegram_links").select("chat_id, enabled").eq("user_id", userId).maybeSingle();
     if (!data?.enabled) return false;
-    // Telegram is a Premium feature. The link is kept, so it works again on upgrade.
+    // Telegram comes with Pro and Premium. The link is kept, so it works again on upgrade.
     if (!(await userHasFeature(admin, userId, "telegram"))) return false;
     const base = publicEnv.siteUrl;
     const text = [`<b>${esc(n.title)}</b>`, ...(n.lines ?? []).map(esc)].join("\n");

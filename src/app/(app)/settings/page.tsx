@@ -74,7 +74,7 @@ export default async function SettingsPage() {
         <Card id="telegram">
           <CardHeader>
             <CardTitle>Telegram</CardTitle>
-            <CardDescription>Job alerts, reminders and employer replies in Telegram. Part of Premium.</CardDescription>
+            <CardDescription>Job alerts, reminders and employer replies in Telegram. Part of Pro and Premium.</CardDescription>
           </CardHeader>
           <CardContent>
             <TelegramCard available={telegramConfigured()} premium={telegramAllowed} linked={Boolean(tg)} enabled={tg?.enabled ?? false} username={(tg?.username as string | null) ?? null} />

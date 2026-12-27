@@ -45,7 +45,7 @@ const STEPS = [
 
 const EXTRAS = [
   { icon: KanbanSquare, text: "A tracker for every application and freelance proposal" },
-  { icon: Send, text: "Job alerts in Telegram with Premium" },
+  { icon: Send, text: "Job alerts in Telegram with Pro and Premium" },
   { icon: Building2, text: "Follow companies and hear about their new jobs" },
   { icon: BellRing, text: "Pick up where you left off, on any device" },
   { icon: FileText, text: "All your CVs and letters in one private place" },
@@ -215,7 +215,7 @@ export default async function LandingPage() {
               <p className="mt-4 text-3xl font-black">{formatPrice(0, currency)}</p>
               <p className="text-sm font-bold text-white/85">free while we&apos;re new · later {premiumLater} a month</p>
               <ul className="mt-5 space-y-2.5 text-sm">
-                {["Everything in Free", "AI tailored CVs and cover letters, written from your real experience", "Interview coach: practise out loud and get feedback", ...premium.features.slice(1)].map((f) => (
+                {["Everything in Free", "AI tailored CVs and cover letters, written from your real experience", "Interview coach: practise out loud and get feedback", "Telegram alerts: new jobs, reminders and employer replies", ...premium.features.slice(1)].map((f) => (
                   <li key={f} className="flex gap-2">
                     <Check className="mt-0.5 size-4 shrink-0 text-white" aria-hidden />
                     {f}
@@ -225,7 +225,7 @@ export default async function LandingPage() {
             </div>
           </div>
           <p className="mt-4 text-sm text-ink-soft">
-            There&apos;s also Pro in between, with 100 AI uses a month.{" "}
+            There&apos;s also Pro in between, with 100 AI uses a month and Telegram alerts.{" "}
             <Link href="/pricing" className="font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
               See all plans
             </Link>

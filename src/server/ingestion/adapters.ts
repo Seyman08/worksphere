@@ -188,6 +188,75 @@ const greenhouseJob = z.object({
   departments: z.array(z.object({ name: str })).nullish(),
 });
 
+// Boards on Greenhouse's EU servers (job-boards.eu.greenhouse.io) have no
+// boards-api. Their public board page serves the same list as JSON (?_data=),
+// and each job's page serves its description. Config: { id, region: "eu" }.
+const EU_HOST = "https://job-boards.eu.greenhouse.io";
+const EU_LIST_ROUTE = encodeURIComponent("routes/$url_token");
+const EU_JOB_ROUTE = encodeURIComponent("routes/$url_token_.jobs_.$job_post_id");
+const EU_MAX_PAGES = 5;
+const EU_MAX_JOBS = 150;
+
+const greenhouseEuJob = z.object({
+  id: z.union([z.number(), z.string()]),
+  title: z.string().min(1),
+  absolute_url: z.string(),
+  location: str,
+  published_at: str,
+  updated_at: str,
+  department: z.object({ name: str }).nullish(),
+});
+type GreenhouseEuJob = z.infer<typeof greenhouseEuJob>;
+
+export async function greenhouseEuBoard(boardId: string, boardName: string | undefined, fetchJson: FetchJson, log: (m: string) => void): Promise<ParsedListing[]> {
+  const token = encodeURIComponent(boardId);
+  const jobs: unknown[] = [];
+  let company: string | undefined;
+  for (let page = 1; page <= EU_MAX_PAGES && jobs.length < EU_MAX_JOBS; page++) {
+    const data = (await fetchJson(`${EU_HOST}/${token}?page=${page}&_data=${EU_LIST_ROUTE}`, { headers: { accept: "application/json" } })) as {
+      jobPosts?: { data?: unknown[]; total_pages?: number };
+      board?: { name?: string };
+    };
+    company ??= data?.board?.name;
+    const rows = Array.isArray(data?.jobPosts?.data) ? data.jobPosts.data : [];
+    jobs.push(...rows);
+    if (!rows.length || page >= (data?.jobPosts?.total_pages ?? 1)) break;
+  }
+  const parsed = validListings(jobs.slice(0, EU_MAX_JOBS), greenhouseEuJob, (j: GreenhouseEuJob) => {
+    const url = httpUrlOrNull(j.absolute_url);
+    if (!url) return null;
+    return {
+      externalId: `${boardId}:${j.id}`,
+      externalUrl: url,
+      title: j.title,
+      organisationName: company ?? boardName ?? boardId,
+      descriptionHtml: null,
+      locationText: j.location ?? null,
+      remote: null,
+      industry: j.department?.name ?? null,
+      publishedAt: isoOrNull(j.published_at) ?? isoOrNull(j.updated_at),
+      originalUrl: url,
+      applyUrl: url,
+      raw: {},
+    } satisfies ParsedListing;
+  }, log, `Greenhouse EU/${boardId}`);
+  // Descriptions, a few at a time. A job whose page fails keeps its listing.
+  await eachLimit(parsed, 4, async (listing) => {
+    const id = listing.externalId.split(":")[1] ?? "";
+    try {
+      const d = (await fetchJson(`${EU_HOST}/${token}/jobs/${encodeURIComponent(id)}?_data=${EU_JOB_ROUTE}`, { headers: { accept: "application/json" } })) as {
+        jobPost?: { content?: string; introduction?: string; conclusion?: string };
+      };
+      const jp = d?.jobPost;
+      const html = [jp?.introduction, jp?.content, jp?.conclusion].filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n");
+      if (html) listing.descriptionHtml = html;
+    } catch {
+      // Keep the listing without a description.
+    }
+  });
+  return parsed;
+}
+
 export const greenhouse: SourceAdapter = {
   key: "greenhouse",
   completeFeed: true,
@@ -196,6 +265,7 @@ export const greenhouse: SourceAdapter = {
     const out: ParsedListing[] = [];
     await eachLimit(boardList(config, "boards"), BOARD_CONCURRENCY, async (board) => {
       out.push(...(await perBoard(`Greenhouse/${board.id}`, fail, log, async () => {
+      if (board.region === "eu") return greenhouseEuBoard(board.id, board.name, fetchJson, log);
       const data = (await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(board.id)}/jobs?content=true`)) as { jobs?: unknown[] };
       const jobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, MAX_PER_BOARD) : [];
       return (

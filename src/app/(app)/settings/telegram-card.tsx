@@ -36,9 +36,9 @@ export function TelegramCard({
   if (!premium)
     return (
       <p className="text-sm text-ink-soft">
-        Telegram alerts come with Premium. You still get every alert in the app and by email.{" "}
+        Telegram alerts come with Pro and Premium. You still get every alert in the app and by email.{" "}
         <Link href="/pricing" className="font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
-          See Premium
+          See the plans
         </Link>
       </p>
     );
