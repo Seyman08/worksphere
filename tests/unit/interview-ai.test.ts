@@ -41,3 +41,14 @@ describe("the AI interviewer's next turn", () => {
     expect(r).toMatchObject({ intent: "answer", acknowledge: "", followUp: null });
   });
 });
+
+describe("practice questions use real ones from the company", () => {
+  it("passes members' real questions to the interviewer", async () => {
+    const { practiceQuestions } = await import("@/server/ai/generators");
+    generate.mockResolvedValue(reply({ questions: [{ question: "Why Acme?", type: "motivation", tip: "" }, { question: "A", type: "role", tip: "" }, { question: "B", type: "role", tip: "" }] }));
+    await practiceQuestions(facts, listing, 3, ["Walk me through a TikTok campaign you ran."]);
+    const prompt = generate.mock.calls[0]![0].prompt as string;
+    expect(prompt).toContain("<real_questions>");
+    expect(prompt).toContain("Walk me through a TikTok campaign you ran.");
+  });
+});

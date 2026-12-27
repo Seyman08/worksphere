@@ -305,13 +305,23 @@ const practiceQuestionsSchema = z.object({
 });
 export type PracticeQuestion = z.infer<typeof practiceQuestionsSchema>["questions"][number];
 
-export async function practiceQuestions(facts: ProfileFacts, listing: ListingContext, count = 5): Promise<{ questions: PracticeQuestion[]; meta: GenerationResult["meta"] }> {
-  const prompt = `Act as the interviewer for this job. Write ${count} questions you would really ask this candidate, in the order an interview would go: start with why this role, then the most important skills from the listing, at least one behavioural question ("Tell me about a time…"), and one about a gap between the profile and the listing.
+export async function practiceQuestions(
+  facts: ProfileFacts,
+  listing: ListingContext,
+  count = 5,
+  realQuestions: string[] = [],
+): Promise<{ questions: PracticeQuestion[]; meta: GenerationResult["meta"] }> {
+  const real = realQuestions.filter((q) => q.trim()).slice(0, 15);
+  const prompt = `Act as the interviewer for this job. Write ${count} questions you would really ask this candidate, in the order an interview would go: start with why this role, then the most important skills from the listing, at least one behavioural question ("Tell me about a time…"), and one about a gap between the profile and the listing.${
+    real.length
+      ? `\nOther candidates were really asked the questions in <real_questions> at this company. Use two or three of them (lightly reworded if needed) where they fit this role, so the practice is as close to the real interview as possible.`
+      : ""
+  }
 
 ${wrap("profile", profileToPrompt(facts))}
 
 ${listingBlock(listing)}
-
+${real.length ? `\n${wrap("real_questions", real.map((q) => `- ${q}`).join("\n"))}\n` : ""}
 Return JSON: {"questions": [{"question": "", "type": "behavioural|technical|role|motivation", "tip": "one short line on what a good answer covers"}]}`;
   const { data, meta } = await ask(practiceQuestionsSchema, RULES, prompt, 2000);
   return { questions: data.questions.slice(0, count), meta };

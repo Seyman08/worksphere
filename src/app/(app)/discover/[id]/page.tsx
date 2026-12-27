@@ -27,6 +27,11 @@ import { matchBoost } from "@/lib/match-boost";
 import { ShareButton } from "@/components/discover/share-button";
 import { DeleteSubmitted } from "./delete-submitted";
 import { ReportForm } from "./report-form";
+import { OfficialBadge, QuestionsPanel, ReachPanel, ReplyScore, SalaryPanel } from "@/components/trust/trust-panels";
+import { ReferralAsk } from "@/components/trust/trust-forms";
+import { remoteReach } from "@/lib/trust";
+import { interviewQuestionsFor, referralCount, replyStatsOf, salaryFor } from "@/server/trust/load";
+import { visitorCountry } from "@/server/location";
 
 export const metadata: Metadata = { title: "Opportunity" };
 
@@ -160,6 +165,21 @@ export default async function OpportunityPage({ params, searchParams }: { params
   const fresh = freshness(opp.published_at, opp.discovered_at);
   const expired = opp.status !== "active";
 
+  // Trust signals: reply score, can they pay you here, pay, referrals, real questions.
+  const viewerCountry = await visitorCountry(user.id).catch(() => null);
+  const external = !opp.is_user_submitted;
+  const [reply, salaries, questions, referrers] = await Promise.all([
+    external ? replyStatsOf(orgName) : Promise.resolve(null),
+    salaryFor(supabase, opp.title, (opp.country as string | null) ?? viewerCountry, (opp.city as string | null) ?? null).catch(() => []),
+    external ? interviewQuestionsFor(supabase, orgName, 6).catch(() => []) : Promise.resolve([]),
+    external && !expired ? referralCount(supabase, orgName).catch(() => 0) : Promise.resolve(0),
+  ]);
+  const reach = remoteReach(
+    { arrangement: opp.arrangement, country: opp.country, location_text: opp.location_text, description: opp.description, employment_type: (e?.employment_type as string) ?? null },
+    viewerCountry,
+  );
+  const official = source?.kind === "ats_board";
+
   const facts: [string, string | null][] = [
     ["Type", CATEGORY_LABELS[opp.category] ?? opp.category],
     ["Pay", pay ?? "Not listed"],
@@ -204,6 +224,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
               ) : null}
             </div>
             <h1 className="text-2xl font-semibold tracking-tight">{opp.title}</h1>
+            {official ? <OfficialBadge company={orgName} /> : null}
             {opp.organisation_name ? (
               <p className="flex items-center gap-2 text-ink-soft">
                 <Building2 className="size-4" aria-hidden />
@@ -286,6 +307,13 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         <aside className="space-y-6">
           <ListingChecks assessment={assessment} />
+          <ReachPanel reach={reach} />
+          {external ? <ReplyScore stats={reply} company={orgName} /> : null}
+          {orgName && referrers ? (
+            <ReferralAsk company={orgName} count={referrers} jobTitle={opp.title} opportunityId={opp.id} myName={user.fullName ?? ""} />
+          ) : null}
+          {orgName ? <QuestionsPanel items={questions} company={orgName} practiceHref="/interview-coach" /> : null}
+          <SalaryPanel rows={salaries} role={opp.title} city={(opp.city as string | null) ?? null} />
 
           {!expired ? <RaiseMatch boost={boost} /> : null}
 
@@ -368,7 +396,11 @@ export default async function OpportunityPage({ params, searchParams }: { params
                   <p className="text-xs text-ink-faint">Not verified. Never pay a fee to apply for a job.</p>
                 </>
               )}
-              {opp.is_user_submitted ? null : <ReportForm opportunityId={opp.id} />}
+              {opp.is_user_submitted ? null : (
+                <div id="report" className="scroll-mt-24">
+                  <ReportForm opportunityId={opp.id} />
+                </div>
+              )}
             </CardContent>
           </Card>
         </aside>

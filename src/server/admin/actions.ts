@@ -99,3 +99,27 @@ export async function updateSource(sourceId: string, input: unknown): Promise<Ac
   revalidatePath("/admin/sources");
   return { ok: true, message: "Saved. Changes apply from the next fetch." };
 }
+
+/** Hides (or shows again) a set of shared interview questions. Hidden ones never appear to members. */
+export async function setQuestionsHidden(reportId: string, hidden: boolean): Promise<ActionResult> {
+  const ctx = await admin();
+  if (!ctx) return fail("Not allowed.");
+  if (!idSchema.safeParse(reportId).success) return fail("That entry no longer exists.");
+  const { error } = await ctx.db.from("interview_reports").update({ hidden }).eq("id", reportId);
+  if (error) return fail("We couldn't change that.");
+  await audit(ctx.db, ctx.user.id, hidden ? "admin.questions_hidden" : "admin.questions_shown", "interview_report", reportId);
+  revalidatePath("/admin/shared");
+  return { ok: true, message: hidden ? "Hidden from members." : "Showing again." };
+}
+
+/** Removes a shared salary that's clearly wrong or fake. */
+export async function removeSalaryReport(reportId: string): Promise<ActionResult> {
+  const ctx = await admin();
+  if (!ctx) return fail("Not allowed.");
+  if (!idSchema.safeParse(reportId).success) return fail("That entry no longer exists.");
+  const { error } = await ctx.db.from("salary_reports").delete().eq("id", reportId);
+  if (error) return fail("We couldn't remove that.");
+  await audit(ctx.db, ctx.user.id, "admin.salary_removed", "salary_report", reportId);
+  revalidatePath("/admin/shared");
+  return { ok: true, message: "Removed." };
+}

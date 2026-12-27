@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Building2, CalendarDays, ExternalLink, MapPin, Wallet } from "lucide-react";
+import { Building2, CalendarDays, ExternalLink, Flag, MapPin, Wallet } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { buttonVariants } from "@/components/ui/button";
 import { ShareButton } from "@/components/discover/share-button";
@@ -10,6 +10,12 @@ import { publicEnv } from "@/lib/env";
 import { formatDate, formatPay, relativeDate } from "@/lib/format";
 import { cleanDescription } from "@/lib/text";
 import { NOT_FOR_SEARCH_ENGINES, getPublicJob, type PublicJob } from "@/server/public/jobs";
+import { ListingChecks } from "@/components/discover/listing-checks";
+import { OfficialBadge, ReachPanel, ReplyScore } from "@/components/trust/trust-panels";
+import { assessListing } from "@/lib/risk";
+import { remoteReach } from "@/lib/trust";
+import { replyStatsOf } from "@/server/trust/load";
+import { visitorCountry } from "@/server/location";
 
 export const revalidate = 1800;
 
@@ -66,6 +72,18 @@ export default async function PublicJobPage({ params }: { params: Promise<{ id: 
   const ld = jobPostingJson(job);
   const inApp = `/discover/${job.id}`;
   const description = cleanDescription(job.description);
+  // Scam Shield, reply score and "can they pay you here", for everyone.
+  const [reply, viewerCountry] = await Promise.all([replyStatsOf(job.organisation_name), visitorCountry().catch(() => null)]);
+  const assessment = assessListing({
+    title: job.title,
+    description: job.description,
+    organisationName: job.organisation_name,
+    sourceKind: job.source_kind,
+    sourceName: job.source_name,
+    isUserSubmitted: false,
+    openReports: job.open_reports,
+  });
+  const reach = remoteReach({ arrangement: job.arrangement, country: job.country, location_text: job.location_text, description: job.description, employment_type: job.employment_type }, viewerCountry);
 
   return (
     <div className="min-h-dvh">
@@ -86,6 +104,7 @@ export default async function PublicJobPage({ params }: { params: Promise<{ id: 
         <section className="rounded-[1.75rem] bg-surface p-5 sm:p-8">
           {!job.open ? <p className="mb-3 inline-flex rounded-full bg-danger-50 px-3 py-1 text-xs font-black text-danger-900">This job has closed</p> : null}
           <h1 className="text-xl font-black leading-tight sm:text-3xl">{job.title}</h1>
+          {job.source_kind === "ats_board" ? <div className="mt-2"><OfficialBadge company={job.organisation_name} /></div> : null}
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold text-ink-soft">
             {job.organisation_name ? (
               <li className="flex items-center gap-1.5">
@@ -120,6 +139,19 @@ export default async function PublicJobPage({ params }: { params: Promise<{ id: 
           {job.deadline_at ? <p className="mt-3 text-sm font-bold">Closing date: {formatDate(job.deadline_at)}</p> : null}
         </section>
 
+        <div className="grid gap-4 md:grid-cols-2">
+          <ListingChecks assessment={assessment} />
+          <div className="space-y-4">
+            <ReachPanel reach={reach} />
+            <ReplyScore stats={reply} company={job.organisation_name} />
+            <Link
+              href={user ? `${inApp}#report` : `/login?next=${encodeURIComponent(`${inApp}#report`)}`}
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-ink-soft hover:text-ink"
+            >
+              <Flag className="size-4" aria-hidden /> Report this job
+            </Link>
+          </div>
+        </div>
         <section className="rounded-[1.75rem] bg-surface p-5 sm:p-8">
           <h2 className="text-base font-black sm:text-lg">About this job</h2>
           {description ? (

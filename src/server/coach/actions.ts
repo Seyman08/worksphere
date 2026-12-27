@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadListingContext, loadProfileFacts } from "@/server/ai/context";
 import { interviewNext, practiceFeedback, practiceQuestions, type InterviewIntent, type PracticeFeedback, type PracticeQuestion } from "@/server/ai/generators";
 import { pairUp, type InterviewTurn } from "@/lib/interview";
+import { interviewQuestionsFor } from "@/server/trust/load";
 import { AiNotConfiguredError, AiProviderError, isAiConfigured } from "@/server/ai/provider";
 
 const EXPIRED = "Your session has expired. Please sign in again.";
@@ -43,8 +44,12 @@ export async function startPractice(applicationId: string): Promise<ActionResult
   const ctx = await loadListingContext(supabase, userId, applicationId);
   if (!ctx) return fail("That application no longer exists.");
   try {
-    const facts = await loadProfileFacts(supabase, userId);
-    const { questions, meta } = await practiceQuestions(facts, ctx.listing);
+    // Questions members were really asked at this company make the practice closer to the real thing.
+    const [facts, shared] = await Promise.all([
+      loadProfileFacts(supabase, userId),
+      interviewQuestionsFor(supabase, ctx.listing.organisation, 15).catch(() => []),
+    ]);
+    const { questions, meta } = await practiceQuestions(facts, ctx.listing, 5, shared.map((q) => q.question));
     const raw = (facts.fullName || "").trim().split(/\s+/)[0] ?? "";
     const first = raw ? raw[0]!.toUpperCase() + raw.slice(1) : "";
     const opening = `Hi${first ? ` ${first}` : ""}, thanks for joining. I'll be interviewing you for the ${ctx.listing.title} role${ctx.listing.organisation ? ` at ${ctx.listing.organisation}` : ""}. Let's begin. ${questions[0]!.question}`;

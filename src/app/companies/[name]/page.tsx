@@ -9,6 +9,9 @@ import { publicEnv } from "@/lib/env";
 import { relativeDate } from "@/lib/format";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { FollowButton } from "./follow-button";
+import { QuestionsPanel, ReplyScore } from "@/components/trust/trust-panels";
+import { QuestionsForm, ReferralAsk } from "@/components/trust/trust-forms";
+import { interviewQuestionsFor, referralCount, replyStatsOf, type SharedQuestion } from "@/server/trust/load";
 
 export const revalidate = 1800;
 type Job = { id: string; title: string; organisation_name: string | null; location_text: string | null; arrangement: string; category: string; published_at: string | null; discovered_at: string };
@@ -41,11 +44,21 @@ export default async function CompanyPage({ params }: { params: Promise<{ name: 
   const [c, user] = await Promise.all([load(name), getCurrentUser()]);
   if (!c) notFound();
   let following = false;
+  let questions: SharedQuestion[] = [];
+  let referrers = 0;
+  const replyP = replyStatsOf(c.name);
   if (user) {
     const supabase = await createClient();
-    const { data } = await supabase.from("company_follows").select("company_key").eq("user_id", user.id).eq("company_key", c.key).maybeSingle();
+    const [{ data }, q, r] = await Promise.all([
+      supabase.from("company_follows").select("company_key").eq("user_id", user.id).eq("company_key", c.key).maybeSingle(),
+      interviewQuestionsFor(supabase, c.name, 20).catch(() => []),
+      referralCount(supabase, c.name).catch(() => 0),
+    ]);
     following = Boolean(data);
+    questions = q;
+    referrers = r;
   }
+  const reply = await replyP;
   const remote = c.jobs.filter((j) => j.arrangement === "remote").length;
   const newest = c.jobs[0];
 
@@ -83,6 +96,41 @@ export default async function CompanyPage({ params }: { params: Promise<{ name: 
             )}
           </div>
         </section>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <ReplyScore stats={reply} company={c.name} showEmpty />
+          {user ? (
+            referrers ? (
+              <ReferralAsk company={c.name} count={referrers} jobTitle={c.jobs[0]?.title ?? "a role"} myName={user.fullName ?? ""} />
+            ) : (
+              <div className="rounded-[1.5rem] border border-line bg-surface p-5 text-sm">
+                <p className="font-black">Work at {c.name}?</p>
+                <p className="mt-1 text-ink-soft">Offer referrals and help someone get in. You choose who to accept.</p>
+                <Link href="/referrals" className="mt-2 inline-block font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+                  Offer referrals
+                </Link>
+              </div>
+            )
+          ) : null}
+        </div>
+
+        {user ? (
+          <section className="space-y-3">
+            <QuestionsPanel items={questions} company={c.name} practiceHref="/interview-coach" limit={20} />
+            <div className="rounded-[1.5rem] border border-line bg-surface p-5">
+              <p className="text-sm font-black">Interviewed at {c.name}?</p>
+              <p className="mb-3 mt-1 text-sm text-ink-soft">Share the questions you were asked. It helps the next person prepare.</p>
+              <QuestionsForm company={c.name} role="" compact />
+            </div>
+          </section>
+        ) : (
+          <p className="text-sm text-ink-soft">
+            <Link href={`/login?next=${encodeURIComponent(`/companies/${encodeURIComponent(c.name)}`)}`} className="font-bold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+              Sign in
+            </Link>{" "}
+            to see interview questions members were asked at {c.name}, and to ask for a referral.
+          </p>
+        )}
 
         <section aria-label={`Open jobs at ${c.name}`} className="space-y-3">
           {c.jobs.length ? (

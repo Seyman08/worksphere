@@ -7,6 +7,7 @@ const LINKS = [
   ["/admin/users", "Users"],
   ["/admin/posts", "Job posts"],
   ["/admin/reports", "Reports"],
+  ["/admin/shared", "Shared"],
   ["/admin/sources", "Sources"],
   ["/admin/logs", "Logs"],
 ] as const;

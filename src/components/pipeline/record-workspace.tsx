@@ -20,6 +20,7 @@ import { aiStatus, loadGenerations } from "@/server/ai/queries";
 import { loadRecord } from "@/server/pipeline";
 import { loadReminders } from "@/server/reminders/queries";
 import { StatusBadge } from "./status-badge";
+import { QuestionsForm } from "@/components/trust/trust-forms";
 import { AddEventForm, Communications, DeleteRecordButton, EditPanel, Interviews, StatusControl } from "./workspace-panels";
 
 
@@ -157,6 +158,20 @@ export async function RecordWorkspace({ kind, params, searchParams }: { kind: Pi
               <Interviews id={r.id} kind={kind} interviews={r.interview_details} />
             </CardContent>
           </Card>
+
+          {kind === "employment" && r.organisation_name && ["assessment", "interview", "offer", "rejected"].includes(r.status) ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Help the next person</CardTitle>
+                <CardDescription>
+                  Share the questions {r.organisation_name} asked you. They appear on the company page without your name, and the interview coach uses them.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <QuestionsForm company={r.organisation_name} role={r.title} applicationId={r.id} compact />
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>
