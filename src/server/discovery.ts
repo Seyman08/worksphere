@@ -4,6 +4,7 @@ import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
+import { REGIONS, REGION_KEYS, mixByRegion } from "@/lib/regions";
 import { isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
@@ -81,6 +82,37 @@ function normaliseRow(r: Record<string, unknown>): SearchRow {
   };
 }
 
+type SearchArgs = ReturnType<typeof toSearchArgs>;
+
+/**
+ * A pool of newest jobs taken part of the world by part of the world, then
+ * dealt out in turn. The newest N overall can all come from one busy site
+ * (thousands of Swedish jobs in a day), which would leave nothing else to
+ * score. Only used when the search has no country or region of its own.
+ */
+async function worldPool(supabase: Awaited<ReturnType<typeof createClient>>, args: SearchArgs, perRegion: number) {
+  const results = await Promise.all(
+    REGION_KEYS.map((k) =>
+      supabase.rpc("search_opportunities", {
+        ...args,
+        p_arrangements: k === "remote" ? [...new Set([...(args.p_arrangements ?? []), "remote"])] : args.p_arrangements,
+        p_countries: REGIONS[k].countries ? [...REGIONS[k].countries!] : null,
+        p_sort: "newest",
+        p_limit: perRegion,
+        p_offset: 0,
+      }),
+    ),
+  );
+  const seen = new Set<string>();
+  const rows = results
+    .flatMap((r) => ((r.error ? [] : r.data) ?? []) as Record<string, unknown>[])
+    .map(normaliseRow)
+    .filter((r) => !seen.has(r.id) && seen.add(r.id));
+  return mixByRegion(rows);
+}
+
+const noGeoFilter = (a: SearchArgs) => !a.p_countries && !a.p_place;
+
 export async function searchOpportunities(userId: string, params: DiscoverParams) {
   const supabase = await createClient();
   const runSearch = () => supabase.rpc("search_opportunities", toSearchArgs(params));
@@ -99,6 +131,13 @@ export async function searchOpportunities(userId: string, params: DiscoverParams
     rows = ((data ?? []) as Record<string, unknown>[]).map(normaliseRow);
   }
   const total = degraded ? rows.length : (rows[0]?.total_count ?? 0);
+  // "Best match" with no place chosen: score jobs from every part of the world,
+  // not just the newest 100 (which one busy site can fill).
+  const args = toSearchArgs(params);
+  if (!degraded && effectiveSort(params) === "match" && noGeoFilter(args) && !args.p_query) {
+    const pool = await worldPool(supabase, args, Math.ceil(MATCH_POOL / 4)).catch(() => null);
+    if (pool?.length) rows = pool;
+  }
   let scored = rows.map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }));
 
   const byMatch = effectiveSort(params) === "match";
@@ -198,7 +237,9 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
   const base = toSearchArgs(parseBestParams());
   const [byProfile, recent] = await Promise.all([
     query ? supabase.rpc("search_opportunities", { ...base, p_query: query, p_sort: "relevance", p_limit: 200, p_offset: 0 }) : Promise.resolve({ data: [], error: null }),
-    supabase.rpc("search_opportunities", { ...base, p_posted_within_days: 30, p_sort: "newest", p_limit: 100, p_offset: 0 }),
+    worldPool(supabase, { ...base, p_posted_within_days: 30 }, 30)
+      .then((rows) => ({ data: rows as unknown as Record<string, unknown>[], error: null as { message: string } | null }))
+      .catch((e: Error) => ({ data: [] as Record<string, unknown>[], error: { message: e.message } })),
   ]);
   if (byProfile.error) console.error("[best matches] profile search", byProfile.error.message);
   if (recent.error) console.error("[best matches] recent", recent.error.message);
