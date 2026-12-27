@@ -25,10 +25,6 @@
       "schedule": "16 4 * * *"
     },
     {
-      "path": "/api/cron/ingest?source=greenhouse",
-      "schedule": "19 5 * * *"
-    },
-    {
       "path": "/api/cron/ingest?source=lever",
       "schedule": "22 6 * * *"
     },
@@ -103,10 +99,6 @@
     {
       "path": "/api/cron/ingest?source=usajobs&run=2",
       "schedule": "16 16 * * *"
-    },
-    {
-      "path": "/api/cron/ingest?source=greenhouse&run=2",
-      "schedule": "19 17 * * *"
     },
     {
       "path": "/api/cron/ingest?source=lever&run=2",
@@ -235,6 +227,30 @@
     {
       "path": "/api/cron/ingest?source=weworkremotely&run=2",
       "schedule": "35 16 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=1",
+      "schedule": "19 5 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=2",
+      "schedule": "19 17 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=3",
+      "schedule": "19 13 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=4",
+      "schedule": "19 15 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=5",
+      "schedule": "19 23 * * *"
+    },
+    {
+      "path": "/api/cron/ingest?source=greenhouse&part=6",
+      "schedule": "19 11 * * *"
     }
   ]
 }

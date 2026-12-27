@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normaliseSupabaseUrl } from "@/lib/env";
 import { ADAPTERS, missingEnv } from "./adapters";
 import { OUT_OF_TIME, createFetchJson } from "./http";
-import { pruneBoards } from "./discover-boards";
+import { boardPart, pruneBoards } from "./discover-boards";
 import { toIngestItem } from "./transform";
 import type { FetchJson, IngestItem } from "./types";
 
@@ -45,6 +45,10 @@ export async function runIngestion(options: {
   log?: (msg: string) => void;
   /** When to stop fetching (ms since epoch), leaving time to save what was fetched. */
   deadline?: number;
+  /** When to stop saving (ms since epoch), so the run ends cleanly before it's cut off. */
+  saveBy?: number;
+  /** Run only this share of a big company-board list (index from 0). */
+  part?: { index: number; count: number };
 } = {}): Promise<SourceResult[]> {
   const db = options.db ?? createServiceClient();
   const fetchJson = options.fetchJson ?? createFetchJson({ deadline: options.deadline });
@@ -83,11 +87,12 @@ export async function runIngestion(options: {
     const since = source.last_synced_at ? Date.now() - Date.parse(source.last_synced_at) : Infinity;
     const unfinished = ["partial", "failed", "running"].includes(lastStatus.get(source.id) ?? "");
     const due = since >= source.poll_interval_minutes * 60_000 || (unfinished && since >= RETRY_AFTER_MS);
-    if (!due && !options.force) {
+    // A part of a split list has its own schedule, so it's always due.
+    if (!due && !options.force && !options.part) {
       results.push({ ...base, status: "skipped", message: "Not due yet." });
       continue;
     }
-    results.push(await syncSource(db, source, adapter, fetchJson, log));
+    results.push(await syncSource(db, source, adapter, fetchJson, log, { saveBy: options.saveBy, part: options.part }));
   }
   return results;
 }
@@ -98,7 +103,9 @@ async function syncSource(
   adapter: (typeof ADAPTERS)[string],
   fetchJson: FetchJson,
   log: (msg: string) => void,
+  run: { saveBy?: number; part?: { index: number; count: number } } = {},
 ): Promise<SourceResult> {
+  const split = run.part ? boardPart(source.key, source.config ?? {}, run.part) : null;
   const result: SourceResult = { source: source.key, status: "succeeded", fetched: 0, created: 0, updated: 0, unchanged: 0, duplicates: 0, invalid: 0, expired: 0 };
   const started = new Date();
   const { data: syncLog } = await db.from("source_sync_logs").insert({ source_id: source.id, started_at: started.toISOString() }).select("id").single();
@@ -110,7 +117,7 @@ async function syncSource(
 
   try {
     const listings = await adapter.fetchListings(
-      source.config ?? {},
+      split?.config ?? source.config ?? {},
       fetchJson,
       (m) => {
         log(m);
@@ -164,7 +171,15 @@ async function syncSource(
       return null;
     };
     let firstSaveError: string | null = null;
+    let savedAll = true;
     for (let i = 0; i < items.length; i += BATCH_SIZE) {
+      // Out of time to save: stop cleanly; the rest come in on the next run.
+      if (run.saveBy && Date.now() > run.saveBy) {
+        savedAll = false;
+        result.status = "partial";
+        result.message = [result.message, `Saved ${i} of ${items.length}; the rest come in on the next run.`].filter(Boolean).join(" ");
+        break;
+      }
       const batch = items.slice(i, i + BATCH_SIZE);
       let error = await save(batch);
       // A busy database can time out on a big batch: try again in smaller pieces.
@@ -185,13 +200,14 @@ async function syncSource(
 
     // A cut-short fetch we can't pin to a board means the list is incomplete: close nothing this time.
     const incomplete = ranOutOfTime && unreachedBoards.some((b) => !b);
-    if (result.status === "succeeded" && !incomplete) {
+    if (result.status === "succeeded" && !incomplete && savedAll) {
       const { data: expired, error } = await db.rpc("expire_stale_opportunities", {
         p_source: source.id,
         p_run_started: started.toISOString(),
         p_complete_feed: adapter.completeFeed,
         p_max_age_days: adapter.maxAgeDays,
-        p_skip_prefixes: [...failedBoards, ...unreachedBoards].filter(Boolean).map((b) => `${b}:`),
+        // Boards in other parts weren't fetched this run: leave their jobs alone.
+        p_skip_prefixes: [...failedBoards, ...unreachedBoards, ...(split?.otherIds ?? [])].filter(Boolean).map((b) => `${b}:`),
       });
       if (error) errors.push(`Expiry: ${error.message}`);
       else result.expired = Number(expired ?? 0);
@@ -199,7 +215,7 @@ async function syncSource(
 
     if ((failedBoards.length || ranOutOfTime) && result.status === "succeeded") result.status = "partial";
     // Company boards that keep failing (gone or renamed) are dropped after about a week.
-    const pruned = pruneBoards(source.key, source.config ?? {}, failedBoards);
+    const pruned = pruneBoards(source.key, source.config ?? {}, failedBoards, split?.ids);
     await db
       .from("opportunity_sources")
       .update({ last_synced_at: new Date().toISOString(), last_success_at: new Date().toISOString(), consecutive_failures: 0, ...(pruned ? { config: pruned } : {}) })

@@ -21,7 +21,11 @@ function authorised(request: NextRequest): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-const SOURCE_TIME_MS = 220_000; // fetching per job site; the rest of its 300 s is for saving
+const SOURCE_TIME_MS = 200_000; // fetching per job site; the rest of its 300 s is for saving
+const SAVE_BY_MS = 280_000; // stop saving here, so the run finishes and logs before the 300 s cut-off
+
+/** Big company-board lists split into parts, each with its own cron (?source=greenhouse&part=1..6). */
+const PARTS: Record<string, number> = { greenhouse: 6 };
 
 /** Marks runs that were cut off long ago (no finish time) as stopped, so Admin doesn't show them running forever. */
 async function closeAbandonedRuns() {
@@ -34,8 +38,13 @@ async function closeAbandonedRuns() {
 }
 
 /** One job site, in its own run with its own time. */
-async function runOne(key: string) {
-  const results = await withJobLog("ingest", () => runIngestion({ only: [key], deadline: Date.now() + SOURCE_TIME_MS }));
+async function runOne(key: string, partParam: string | null) {
+  const count = PARTS[key];
+  const n = Number(partParam);
+  // A split list never runs whole (it can't finish in time): without a part, take the hour's turn.
+  const part = count ? { index: Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : Math.floor(Date.now() / 3_600_000) % count, count } : undefined;
+  const start = Date.now();
+  const results = await withJobLog("ingest", () => runIngestion({ only: [key], deadline: start + SOURCE_TIME_MS, saveBy: start + SAVE_BY_MS, part }));
   return NextResponse.json({ ok: !results.some((r) => r.status === "failed"), results });
 }
 
@@ -53,7 +62,7 @@ export async function GET(request: NextRequest) {
     const source = request.nextUrl.searchParams.get("source");
     if (source) {
       if (![...BOARD_SOURCES, ...FEED_SOURCES].includes(source)) return NextResponse.json({ error: "Unknown source" }, { status: 400 });
-      return await runOne(source);
+      return await runOne(source, request.nextUrl.searchParams.get("part"));
     }
 
     const step = request.nextUrl.searchParams.get("step");

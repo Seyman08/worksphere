@@ -56,15 +56,18 @@ const DROP_AFTER = 14;
  * that have failed for about a week (gone, renamed, or never existed). If
  * nearly every board failed at once, that's an outage, so nothing is counted.
  */
-export function pruneBoards(sourceKey: string, config: Record<string, unknown>, failed: string[]): Record<string, unknown> | null {
+export function pruneBoards(sourceKey: string, config: Record<string, unknown>, failed: string[], checked?: string[]): Record<string, unknown> | null {
   const spec = LISTS[sourceKey];
   if (!spec) return null;
   const list = (Array.isArray(config[spec.field]) ? (config[spec.field] as unknown[]) : []).map((b) => (typeof b === "string" ? { id: b } : (b as { id: string })));
   if (!list.length) return null;
+  // A run that covered only part of the list (see boardPart) only counts its own boards.
+  const inRun = checked ? new Set(checked.map((c) => c.toLowerCase())) : null;
+  const ranOver = inRun ? list.filter((b) => inRun.has(String(b.id).toLowerCase())) : list;
   const bad = new Set(failed.filter(Boolean).map((f) => f.toLowerCase()));
-  if (list.length >= 5 && bad.size >= list.length * 0.8) return null;
+  if (ranOver.length >= 5 && bad.size >= ranOver.length * 0.8) return null;
   const fails: Record<string, number> = { ...((config.boardFails as Record<string, number>) ?? {}) };
-  for (const b of list) {
+  for (const b of ranOver) {
     const id = String(b.id).toLowerCase();
     if (bad.has(id)) fails[id] = (fails[id] ?? 0) + 1;
     else delete fails[id];
@@ -72,4 +75,26 @@ export function pruneBoards(sourceKey: string, config: Record<string, unknown>, 
   const keep = list.filter((b) => (fails[String(b.id).toLowerCase()] ?? 0) < DROP_AFTER);
   for (const id of Object.keys(fails)) if (!keep.some((b) => String(b.id).toLowerCase() === id)) delete fails[id];
   return { ...config, [spec.field]: keep, boardFails: fails };
+}
+
+/** Which of `count` parts a board belongs to: stable, so each board always lands in the same part. */
+export function boardPartOf(id: string, count: number): number {
+  let h = 2166136261;
+  for (const ch of id.toLowerCase()) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return h % count;
+}
+
+/**
+ * Splits a big board list (Greenhouse has ~900) across several runs, so each
+ * run can fetch and save its share inside the time limit. Returns the config
+ * for this part, the boards in it, and the boards left to other parts.
+ */
+export function boardPart(sourceKey: string, config: Record<string, unknown>, part: { index: number; count: number }) {
+  const spec = LISTS[sourceKey];
+  if (!spec || part.count < 2) return null;
+  const list = Array.isArray(config[spec.field]) ? (config[spec.field] as unknown[]) : [];
+  const idOf = (b: unknown) => String(typeof b === "string" ? b : ((b as { id?: string })?.id ?? ""));
+  const mine = list.filter((b) => boardPartOf(idOf(b), part.count) === part.index);
+  const others = list.filter((b) => boardPartOf(idOf(b), part.count) !== part.index);
+  return { config: { ...config, [spec.field]: mine }, ids: mine.map(idOf), otherIds: others.map(idOf).filter(Boolean) };
 }
