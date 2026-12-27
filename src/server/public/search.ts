@@ -60,8 +60,16 @@ export function parsePublicSearch(sp: Record<string, string | string[] | undefin
 export async function searchPublicJobs(params: ReturnType<typeof parsePublicSearch>) {
   // The plain lists (no search words) are the same for everyone: keep them for 10 minutes.
   if (!params.q) return cachedPlaceList(params.where ?? "all", params.country ?? "", params.work ?? "", params.page);
-  return runPublicSearch(params);
+  // Typed searches are kept for 5 minutes: popular ones ("developer") come back instantly.
+  return cachedTypedSearch(params.q.toLowerCase(), params.where ?? "", params.country ?? "", params.work ?? "", params.page);
 }
+
+const cachedTypedSearch = unstable_cache(
+  (q: string, where: string, country: string, work: string, page: number) =>
+    runPublicSearch({ q, where: (where || null) as PlaceKey | null, country: country || null, work: (work || null) as PublicWork | null, page }),
+  ["public-jobs-search"],
+  { revalidate: 300 },
+);
 
 const cachedPlaceList = unstable_cache(
   (where: string, country: string, work: string, page: number) =>
