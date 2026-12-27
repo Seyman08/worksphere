@@ -29,9 +29,15 @@ describe("the AI interviewer's next turn", () => {
     expect(r.followUp).toBeNull();
   });
 
+  it("tells a request to repeat the question apart from an answer", async () => {
+    generate.mockResolvedValue(reply({ intent: "repeat", acknowledge: "Sure: what campaign are you proudest of?", follow_up: "ignored" }));
+    const r = await interviewNext(facts, listing, transcript, "Why Acme?", true);
+    expect(r).toMatchObject({ intent: "repeat", followUp: null });
+  });
+
   it("copes with a sloppy reply", async () => {
     generate.mockResolvedValue(reply({ acknowledge: 42, follow_up: 7 }));
     const r = await interviewNext(facts, listing, transcript, null, true);
-    expect(r).toMatchObject({ acknowledge: "", followUp: null });
+    expect(r).toMatchObject({ intent: "answer", acknowledge: "", followUp: null });
   });
 });

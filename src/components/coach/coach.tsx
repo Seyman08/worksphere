@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/form-controls";
 import { cn } from "@/lib/utils";
 import type { PracticeFeedback } from "@/server/ai/generators";
 import { finishPractice, interviewTurn, startPractice } from "@/server/coach/actions";
+import { VoiceStage, voiceModeSupported } from "./voice-stage";
 
 type Job = { id: string; title: string; company: string | null };
 type Line = { role: "interviewer" | "candidate"; text: string };
@@ -146,7 +147,16 @@ export function Coach({ jobs, initial }: { jobs: Job[]; initial: string | null }
   const [result, setResult] = useState<{ feedback: PracticeFeedback; qa: { question: string; answer: string }[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const [handsFree, setHandsFree] = useState(true);
+  // Typed mode: start listening when the interviewer finishes.
+  const handsFree = true;
+  const [typeMode, setTypeMode] = useState(false);
+  const [canTalk, setCanTalk] = useState(false);
+  const [opening, setOpening] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setCanTalk(voiceModeSupported()), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const talking = canTalk && !typeMode;
   const voice = useVoice();
   const addText = useCallback((t: string) => setDraft((d) => `${d}${d && !d.endsWith(" ") ? " " : ""}${t}`), []);
   const dictation = useDictation(addText);
@@ -170,7 +180,8 @@ export function Coach({ jobs, initial }: { jobs: Job[]; initial: string | null }
       setLines([{ role: "interviewer", text: r.data!.opening }]);
       setProgress({ question: 1, of: r.data!.questions.length });
       setDraft("");
-      ask(r.data!.opening);
+      setOpening(r.data!.opening);
+      if (!talking) ask(r.data!.opening);
     });
 
   const send = () =>
@@ -196,9 +207,28 @@ export function Coach({ jobs, initial }: { jobs: Job[]; initial: string | null }
       } else ask(r.data!.say);
     });
 
+  /** Voice mode: one spoken answer in, the interviewer's reply out. */
+  const utter = async (answer: string): Promise<{ say: string; done: boolean } | null> => {
+    if (!session) return null;
+    setError(null);
+    setLines((l) => [...l, { role: "candidate", text: answer }]);
+    const r = await interviewTurn(session, answer);
+    if (!r.ok) {
+      setLines((l) => l.slice(0, -1));
+      setError(r.error);
+      return null;
+    }
+    setLines((l) => [...l, { role: "interviewer", text: r.data!.say }]);
+    setProgress({ question: r.data!.question, of: r.data!.of });
+    if (r.data!.done) setDone(true);
+    return { say: r.data!.say, done: r.data!.done };
+  };
+
   const finish = () =>
     start(async () => {
       if (!session) return;
+      // Hung up before answering anything: nothing to score, just leave.
+      if (!lines.some((l) => l.role === "candidate")) return reset();
       setError(null);
       dictation.stop();
       voice.hush();
@@ -241,22 +271,16 @@ export function Coach({ jobs, initial }: { jobs: Job[]; initial: string | null }
             </option>
           ))}
         </select>
-        <div className="mt-4 space-y-2 text-sm">
-          {voice.supported ? (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={voice.on} onChange={voice.toggle} className="size-4 shrink-0 accent-brand-600" />
-              The interviewer speaks the questions out loud
-            </label>
-          ) : null}
-          {dictation.supported ? (
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} className="size-4 shrink-0 accent-brand-600" />
-              Start listening when the interviewer finishes (hands-free)
-            </label>
-          ) : null}
-        </div>
+        {canTalk ? (
+          <p className="mt-4 text-sm text-ink-soft">
+            It&apos;s a voice conversation: the interviewer talks, you answer out loud, and when you pause it replies. You can interrupt, ask it to
+            repeat a question, or correct yourself, like with a real person.
+          </p>
+        ) : (
+          <p className="mt-4 text-sm text-ink-soft">This browser can&apos;t do voice, so you&apos;ll type your answers. For a spoken interview, use Chrome or Edge.</p>
+        )}
         <Button className="mt-4" size="lg" loading={pending} onClick={begin}>
-          <Sparkles aria-hidden /> Start my mock interview
+          <Sparkles aria-hidden /> {canTalk ? "Start my voice interview" : "Start my mock interview"}
         </Button>
         <p className="mt-2 text-xs text-ink-soft">
           An AI interviewer asks the questions this employer would ask, reacts to what you say and follows up like a real interviewer. Then you
@@ -321,7 +345,23 @@ export function Coach({ jobs, initial }: { jobs: Job[]; initial: string | null }
     );
   }
 
-  // 2. The interview.
+  // 2. The interview: by voice, or typed.
+  if (talking) {
+    const j = jobs.find((x) => x.id === job);
+    return (
+      <VoiceStage
+        title={j ? `${j.title}${j.company ? ` · ${j.company}` : ""}` : "Mock interview"}
+        opening={opening}
+        progress={progress}
+        done={done}
+        error={error}
+        onUtterance={utter}
+        onFinish={finish}
+        finishing={pending}
+        onTypeInstead={() => setTypeMode(true)}
+      />
+    );
+  }
   const answered = lines.some((l) => l.role === "candidate");
   return (
     <div className="rounded-3xl bg-surface p-4 sm:p-5">

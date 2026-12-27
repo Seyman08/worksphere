@@ -5,7 +5,7 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { getEntitlements } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 import { loadListingContext, loadProfileFacts } from "@/server/ai/context";
-import { interviewNext, practiceFeedback, practiceQuestions, type PracticeFeedback, type PracticeQuestion } from "@/server/ai/generators";
+import { interviewNext, practiceFeedback, practiceQuestions, type InterviewIntent, type PracticeFeedback, type PracticeQuestion } from "@/server/ai/generators";
 import { pairUp, type InterviewTurn } from "@/lib/interview";
 import { AiNotConfiguredError, AiProviderError, isAiConfigured } from "@/server/ai/provider";
 
@@ -45,7 +45,8 @@ export async function startPractice(applicationId: string): Promise<ActionResult
   try {
     const facts = await loadProfileFacts(supabase, userId);
     const { questions, meta } = await practiceQuestions(facts, ctx.listing);
-    const first = (facts.fullName || "").split(" ")[0];
+    const raw = (facts.fullName || "").trim().split(/\s+/)[0] ?? "";
+    const first = raw ? raw[0]!.toUpperCase() + raw.slice(1) : "";
     const opening = `Hi${first ? ` ${first}` : ""}, thanks for joining. I'll be interviewing you for the ${ctx.listing.title} role${ctx.listing.organisation ? ` at ${ctx.listing.organisation}` : ""}. Let's begin. ${questions[0]!.question}`;
     const live: LiveState = { questions, transcript: [{ role: "interviewer", text: opening, ask: questions[0]!.question }], index: 0, followUps: 0, followedUp: false, turns: 0 };
     const { data: row, error } = await supabase
@@ -94,6 +95,7 @@ const MAX_TURNS = 12;
 const SESSION_HOURS = 3;
 
 const turnSchema = z.string().trim().min(1).max(4000);
+const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
 
 async function loadLive(practiceId: string) {
   const supabase = await createClient();
@@ -135,17 +137,30 @@ export async function interviewTurn(practiceId: string, answer: string): Promise
   const mayFollowUp = !live.followedUp && live.followUps < MAX_FOLLOW_UPS && live.turns + 1 < MAX_TURNS && a.data.length < 3000;
   let acknowledge = "";
   let followUp: string | null = null;
+  let intent: InterviewIntent = "answer";
   try {
     const facts = await loadProfileFacts(supabase, userId);
-    ({ acknowledge, followUp } = await interviewNext(facts, ctx.listing, transcript, nextPlanned, mayFollowUp));
+    ({ intent, acknowledge, followUp } = await interviewNext(facts, ctx.listing, transcript, nextPlanned, mayFollowUp));
   } catch (error) {
     // The interview carries on without the reaction rather than stopping.
     console.error("[coach] turn", error);
   }
 
+  // The question waiting for an answer: the last one the interviewer asked.
+  const pendingAsk = [...live.transcript].reverse().find((t) => t.role === "interviewer" && t.ask)?.ask ?? live.questions[live.index]!.question;
   const next: LiveState = { ...live, transcript, turns: live.turns + 1 };
   let say: string;
   let ask: string | undefined;
+  if (intent === "repeat" || intent === "amend") {
+    // Like a person would: explain or accept the correction, then the same question stands.
+    next.transcript = [...live.transcript, { role: "candidate", text: a.data, ...(intent === "repeat" ? { aside: true } : { amends: true }) }];
+    ask = pendingAsk;
+    say = intent === "repeat" ? acknowledge || `Of course. ${pendingAsk}` : [acknowledge || "Got it, thanks.", `So, ${lowerFirst(pendingAsk)}`].join(" ");
+    next.transcript = [...next.transcript, { role: "interviewer", text: say, ask }];
+    const { error } = await supabase.from("ai_generations").update({ output_structured: next }).eq("id", practiceId).eq("user_id", userId);
+    if (error) return fail("We couldn't save that. Please try again.");
+    return { ok: true, data: { say, done: false, question: next.index + 1, of: live.questions.length } };
+  }
   if (followUp) {
     ask = followUp;
     next.followUps += 1;
