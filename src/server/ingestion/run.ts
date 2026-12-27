@@ -113,6 +113,7 @@ async function syncSource(
   const failedBoards: string[] = [];
   // Boards not reached before time ran out: left alone this run, and not counted as failing.
   const unreachedBoards: string[] = [];
+  const busyBoards: string[] = [];
   let ranOutOfTime = false;
 
   try {
@@ -129,6 +130,13 @@ async function syncSource(
           unreachedBoards.push(boardId ?? "");
           return;
         }
+        // "Too many requests" means the site was busy, not that the board is gone:
+        // leave it for the next run instead of counting it towards being dropped.
+        if (/responded 429\b/.test(m) && boardId) {
+          busyBoards.push(boardId);
+          unreachedBoards.push(boardId);
+          return;
+        }
         log(`FAILED ${m}`);
         errors.push(m);
         failedBoards.push(boardId ?? "");
@@ -140,6 +148,7 @@ async function syncSource(
       const first = errors.find((e) => e !== OUT_OF_TIME);
       notes.push(`${failedBoards.length} ${named.length ? `board(s) failed: ${named.slice(0, 20).join(", ")}` : "request(s) failed"}${first ? ` (first: ${first.slice(0, 160)})` : ""}.`);
     }
+    if (busyBoards.length) notes.push(`${busyBoards.length} board(s) were busy (too many requests); they'll be tried next run.`);
     if (ranOutOfTime) notes.push(`Ran out of time${unreachedBoards.filter(Boolean).length ? `; ${unreachedBoards.filter(Boolean).length} board(s) left for the next run` : ""}.`);
     if (ranOutOfTime) errors.push(OUT_OF_TIME);
     if (notes.length) result.message = notes.join(" ");
@@ -224,7 +233,7 @@ async function syncSource(
       else result.expired = Number(expired ?? 0);
     }
 
-    if ((failedBoards.length || ranOutOfTime) && result.status === "succeeded") result.status = "partial";
+    if ((failedBoards.length || ranOutOfTime || busyBoards.length) && result.status === "succeeded") result.status = "partial";
     // Company boards that keep failing (gone or renamed) are dropped after about a week.
     const pruned = pruneBoards(source.key, source.config ?? {}, failedBoards, split?.ids);
     await db

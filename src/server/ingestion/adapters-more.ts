@@ -183,6 +183,12 @@ const workableJob = z.object({
   locations: z.array(z.object({ country: str, countryCode: str, city: str, region: str }).passthrough()).nullish(),
 });
 
+/** Pause before each Workable account (tests set it to 0). */
+export let WORKABLE_GAP_MS = 800;
+export function setWorkableGap(ms: number) {
+  WORKABLE_GAP_MS = ms;
+}
+
 export const workable: SourceAdapter = {
   key: "workable",
   completeFeed: true,
@@ -191,9 +197,14 @@ export const workable: SourceAdapter = {
     const accounts = (Array.isArray(config.accounts) ? config.accounts : [])
       .map((a) => (typeof a === "string" ? { id: a } : (a as { id?: string; name?: string })))
       .filter((a): a is { id: string; name?: string } => typeof a?.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(a.id));
+    // Workable turns away bursts (429), so: one account at a time with a short
+    // gap, and boards that worked last time first (failing ones last).
+    const fails = (config.boardFails as Record<string, number> | undefined) ?? {};
+    accounts.sort((a, b) => (fails[a.id.toLowerCase()] ?? 0) - (fails[b.id.toLowerCase()] ?? 0));
     const out: ParsedListing[] = [];
-    await eachLimit(accounts, 8, async (acct) => {
+    await eachLimit(accounts, 1, async (acct) => {
       try {
+        await new Promise((r) => setTimeout(r, WORKABLE_GAP_MS));
         const data = (await fetchJson(`https://apply.workable.com/api/v1/widget/accounts/${encodeURIComponent(acct.id)}?details=true`)) as { name?: string; jobs?: unknown[] };
         const jobs = Array.isArray(data?.jobs) ? data.jobs.slice(0, 500) : [];
         for (const item of jobs) {

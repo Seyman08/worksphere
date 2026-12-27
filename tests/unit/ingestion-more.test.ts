@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ADAPTERS } from "@/server/ingestion/adapters";
 import { toIngestItem } from "@/server/ingestion/transform";
+import { setWorkableGap } from "@/server/ingestion/adapters-more";
+
+setWorkableGap(0);
 
 const noLog = () => {};
 const now = Math.floor(Date.now() / 1000);
@@ -72,5 +75,27 @@ describe("Himalayas plain-name country lists", async () => {
     expect(himalayasPlace([])).toBe("Remote (worldwide)");
     const many = ["Afghanistan", "Albania", "Ghana", "Nigeria", "Kenya", "Spain"];
     expect(himalayasPlace(many)).toBe("Remote (6 countries, including Nigeria and Kenya)");
+  });
+});
+
+describe("Workable: gentle with requests", () => {
+  it("asks one account at a time, boards that worked last time first", async () => {
+    const order: string[] = [];
+    let inFlight = 0;
+    let most = 0;
+    await ADAPTERS.workable!.fetchListings(
+      { accounts: ["oftenfails", "renmoney", "kuda"], boardFails: { oftenfails: 5 } },
+      async (u) => {
+        inFlight++;
+        most = Math.max(most, inFlight);
+        order.push(u.split("/accounts/")[1]!.split("?")[0]!);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight--;
+        return { name: "X", jobs: [] };
+      },
+      noLog,
+    );
+    expect(most).toBe(1);
+    expect(order).toEqual(["renmoney", "kuda", "oftenfails"]);
   });
 });
