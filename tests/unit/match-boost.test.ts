@@ -49,6 +49,13 @@ describe("raise my match", () => {
     expect(b.missingSkills).toEqual(["Elementor", "WooCommerce", "JavaScript"]);
     expect(b.roleToAdd).toBe("WordPress Developer");
     expect(b.score).toBeLessThan(b.best!);
+    // "Remote" without saying it can hire in Nigeria can't be a best match, however good the skills.
+    expect(b.best).toBe(79);
+  });
+
+  it("can reach 100% once the job is open to Nigeria and every box ticks", () => {
+    const open = { ...job, location_text: "Remote (worldwide)" };
+    const b = matchBoost(profile, open);
     expect(b.best).toBe(100);
   });
 

@@ -10,6 +10,7 @@ import {
   detectSeniority,
   detectSponsorship,
   htmlToText,
+  plausiblePeriod,
 } from "./normalise";
 import { extractSkills } from "./skills";
 import type { IngestItem, ParsedListing } from "./types";
@@ -34,7 +35,9 @@ export function toIngestItem(listing: ParsedListing): IngestItem | null {
   });
   const category = detectCategory(title, listing.employmentTypeText);
   const employmentType = detectEmploymentType(listing.employmentTypeText) ?? (category === "internship" ? "internship" : null);
-  const salary = listing.salary && listing.salary.currency ? listing.salary : null;
+  const rawSalary = listing.salary && listing.salary.currency ? listing.salary : null;
+  // Fix sources that call every salary "a year" (an hourly rate isn't US$70 a year).
+  const salary = rawSalary ? { ...rawSalary, period: plausiblePeriod(rawSalary, `${listing.title}\n${listing.descriptionHtml ?? ""}`) } : null;
   const organisation = listing.organisationName?.trim() || null;
 
   const employment =

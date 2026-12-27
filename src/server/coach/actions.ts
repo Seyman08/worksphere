@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
 import { getEntitlements } from "@/lib/entitlements";
@@ -41,6 +42,7 @@ export async function startPractice(applicationId: string): Promise<ActionResult
   const r = await ready(2);
   if ("error" in r) return fail(r.error ?? "Something went wrong.");
   const { supabase, userId } = r;
+  if (!(await allow("interviewStart", userId))) return fail(TOO_FAST);
   const ctx = await loadListingContext(supabase, userId, applicationId);
   if (!ctx) return fail("That application no longer exists.");
   try {
@@ -131,6 +133,7 @@ export async function interviewTurn(practiceId: string, answer: string): Promise
   const r = await loadLive(practiceId);
   if ("error" in r) return fail(r.error ?? "Something went wrong.");
   const { supabase, userId, session, live } = r;
+  if (!(await allow("interviewTurn", userId))) return fail(TOO_FAST);
   if (live.done) return fail("This interview has finished. Get your feedback, or start a new one.");
   if (Date.now() - Date.parse(session.created_at as string) > SESSION_HOURS * 3_600_000) return fail("This interview has timed out. Start a new one.");
   if (live.turns >= MAX_TURNS) return fail("That's the end of this interview. Get your feedback.");

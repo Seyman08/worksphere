@@ -16,6 +16,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadMatchProfile, searchOpportunities } from "@/server/discovery";
 import { SearchSuggest } from "@/components/discover/search-suggest";
 import { PlaceBar } from "@/components/discover/place-bar";
+import { TOO_FAST } from "@/server/rate-limit";
 import { visitorCountry } from "@/server/location";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -148,7 +149,7 @@ async function DiscoverResults({
     (r) => ({ ok: true as const, ...r }),
     (e: Error) => {
       console.error("[discover]", e);
-      return { ok: false as const };
+      return { ok: false as const, tooFast: e.message === TOO_FAST };
     },
   );
   // Few proven-open jobs for what they typed? Ask the job sites for it now,
@@ -178,7 +179,7 @@ async function DiscoverResults({
             </Alert>
           ) : null}
           {!result.ok ? (
-            <Alert tone="error">We couldn&apos;t load opportunities right now. Refresh to try again.</Alert>
+            <Alert tone="error">{"tooFast" in result && result.tooFast ? TOO_FAST : "We couldn't load opportunities right now. Refresh to try again."}</Alert>
           ) : result.total === 0 ? (
             neverSynced && !params.q && !filtersActive ? (
               <EmptyState

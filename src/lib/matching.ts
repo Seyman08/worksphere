@@ -1,3 +1,4 @@
+import { remoteReach } from "./trust";
 import { skillKey } from "./skill-canonical";
 
 /**
@@ -30,6 +31,8 @@ export type MatchOpportunity = {
   arrangement: string;
   country: string | null;
   location_text: string | null;
+  /** The listing text, when available: helps tell who a remote job can hire. */
+  description?: string | null;
   skills: string[];
   employment_type?: string | null;
   salary_min?: number | null;
@@ -45,7 +48,16 @@ export type MatchOpportunity = {
 };
 
 export type FactorStatus = "match" | "partial" | "mismatch" | "unknown";
-export type MatchFactor = { key: string; label: string; status: FactorStatus; detail: string; weight: number; points: number };
+export type MatchFactor = {
+  key: string;
+  label: string;
+  status: FactorStatus;
+  detail: string;
+  weight: number;
+  points: number;
+  /** An unknown that still counts in the score (we can't confirm it, so it can't score high). */
+  counts?: boolean;
+};
 export type MatchResult = {
   /** 0–100, or null when too little is known to score fairly. */
   score: number | null;
@@ -83,11 +95,39 @@ function factor(key: string, label: string, weight: number, status: FactorStatus
   return { key, label, weight, status, detail, points: status === "unknown" ? 0 : p };
 }
 
+/** Skills a listing doesn't name can't be confirmed: they count, with low credit, so the job can't look like a strong match. */
+function unconfirmed(key: string, label: string, weight: number, detail: string): MatchFactor {
+  return { key, label, weight, status: "unknown", detail, points: 0.3, counts: true };
+}
+
+/** How much of what the listing asks for must be on the profile for skills to "match". */
+export const SKILLS_MATCH_RATIO = 0.8;
+
+/**
+ * A best match ticks every box that matters: skills (80%+ of what the job
+ * lists), the role, the way of working and the location. Being remote alone
+ * is never enough.
+ */
+export function isBestMatch(m: MatchResult): boolean {
+  const ok = (k: string) => m.factors.find((f) => f.key === k)?.status === "match";
+  return ok("skills") && ok("title") && ok("arrangement") && ok("location");
+}
+
+/** Close, but not every box ticked: at least half the skills, the right kind of role, nothing that rules it out. */
+export function isCloseMatch(m: MatchResult): boolean {
+  const f = (k: string) => m.factors.find((x) => x.key === k);
+  const skills = f("skills");
+  // Skill points are the share of listed skills you have, relative to the 80% bar: half the skills = 0.625.
+  const halfTheSkills = skills ? skills.status === "match" || (skills.status === "partial" && skills.points >= 0.5 / SKILLS_MATCH_RATIO) : false;
+  const nothingRulesItOut = ["title", "arrangement", "location"].every((k) => f(k)?.status !== "mismatch");
+  return halfTheSkills && f("title")?.status !== "unknown" && nothingRulesItOut && (m.score ?? 0) >= 55;
+}
+
 export function scoreMatch(profile: MatchProfile, opp: MatchOpportunity): MatchResult {
   const factors: MatchFactor[] = [];
 
   // Skills (40)
-  if (!opp.skills.length) factors.push(factor("skills", "Skills", 40, "unknown", "The listing doesn't name specific skills."));
+  if (!opp.skills.length) factors.push(unconfirmed("skills", "Skills", 40, "The listing doesn't name specific skills, so we can't confirm you have them."));
   else if (!profile.skills.length) factors.push(factor("skills", "Skills", 40, "unknown", "Add skills to your profile to compare."));
   else {
     // "WordPress" on a profile matches "WordPress development" in a listing.
@@ -95,11 +135,11 @@ export function scoreMatch(profile: MatchProfile, opp: MatchOpportunity): MatchR
     const have = opp.skills.filter((s) => mine.has(skillKey(s)));
     const missing = opp.skills.filter((s) => !mine.has(skillKey(s)));
     const ratio = have.length / opp.skills.length;
-    const status: FactorStatus = ratio >= 0.6 ? "match" : ratio > 0 ? "partial" : "mismatch";
+    const status: FactorStatus = ratio >= SKILLS_MATCH_RATIO ? "match" : ratio > 0 ? "partial" : "mismatch";
     const detail = have.length
       ? `Your profile includes ${list(have)} (${have.length} of ${opp.skills.length} listed).${missing.length ? ` Not on your profile: ${list(missing)}.` : ""}`
       : `None of the listed skills (${list(opp.skills)}) are on your profile.`;
-    factors.push(factor("skills", "Skills", 40, status, detail, Math.min(1, ratio / 0.8)));
+    factors.push(factor("skills", "Skills", 40, status, detail, Math.min(1, ratio / SKILLS_MATCH_RATIO)));
   }
 
   // Role/title (20)
@@ -136,7 +176,13 @@ export function scoreMatch(profile: MatchProfile, opp: MatchOpportunity): MatchR
   }
 
   // Location (10)
-  if (opp.arrangement === "remote") factors.push(factor("location", "Location", 10, "match", "Remote, so location is less of a factor. Check the listing for country restrictions."));
+  if (opp.arrangement === "remote") {
+    // Remote only matches if they can hire where you live.
+    const reach = remoteReach({ arrangement: "remote", country: opp.country, location_text: opp.location_text, description: opp.description ?? null }, profile.country);
+    if (reach?.verdict === "yes") factors.push(factor("location", "Location", 10, "match", `Remote and ${reach.title.charAt(0).toLowerCase()}${reach.title.slice(1)}.`));
+    else if (reach?.verdict === "no") factors.push(factor("location", "Location", 10, "mismatch", `Remote, but ${reach.title.charAt(0).toLowerCase()}${reach.title.slice(1)}.`));
+    else factors.push(factor("location", "Location", 10, "unknown", "Remote, but the listing doesn't say which countries it can hire in."));
+  }
   else if (!opp.country && !opp.location_text) factors.push(factor("location", "Location", 10, "unknown", "The listing doesn't give a location."));
   else if (!profile.country && !profile.desiredLocations.length) factors.push(factor("location", "Location", 10, "unknown", "Add your country to compare locations."));
   else {
@@ -198,15 +244,19 @@ export function scoreMatch(profile: MatchProfile, opp: MatchOpportunity): MatchR
     else factors.push(factor("sponsorship", "Visa sponsorship", 10, "unknown", "The listing doesn't mention sponsorship; ask the employer."));
   }
 
-  const known = factors.filter((f) => f.status !== "unknown");
+  const known = factors.filter((f) => f.status !== "unknown" || f.counts);
   const knownWeight = known.reduce((s, f) => s + f.weight, 0);
+  const reallyKnown = factors.filter((f) => f.status !== "unknown").reduce((s, f) => s + f.weight, 0);
   // Too little to go on: say so rather than show a misleading number.
-  if (knownWeight < 30) {
+  if (reallyKnown < 30) {
     return { score: null, band: "unknown", summary: "Not enough information to score this match yet.", factors };
   }
-  const score = Math.round((100 * known.reduce((s, f) => s + f.weight * f.points, 0)) / knownWeight);
+  const raw = Math.round((100 * known.reduce((s, f) => s + f.weight * f.points, 0)) / knownWeight);
+  // 80%+ ("strong") only when skills, role, way of working and location all match.
+  const best = isBestMatch({ score: raw, band: "unknown", summary: "", factors });
+  const score = best ? raw : Math.min(raw, 79);
   const band = score >= 80 ? "strong" : score >= 60 ? "good" : score >= 40 ? "partial" : "weak";
-  const lead = known.filter((f) => f.status === "match").sort((a, b) => b.weight - a.weight)[0];
+  const lead = factors.filter((f) => f.status === "match").sort((a, b) => b.weight - a.weight)[0];
   const gap = known.filter((f) => f.status === "mismatch").sort((a, b) => b.weight - a.weight)[0];
   const summary =
     band === "strong" || band === "good"

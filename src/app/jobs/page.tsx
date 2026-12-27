@@ -6,6 +6,7 @@ import { SearchSuggest } from "@/components/discover/search-suggest";
 import { PlaceBar } from "@/components/discover/place-bar";
 import { COUNTRIES } from "@/lib/countries";
 import { visitorCountry } from "@/server/location";
+import { allow, clientIp } from "@/server/rate-limit";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth/session";
 import { formatPay, relativeDate } from "@/lib/format";
@@ -46,9 +47,11 @@ function href(q: string, where: PlaceKey | null, page = 1, country: string | nul
 export default async function PublicJobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = parsePublicSearch(await searchParams);
   const { q, where, country, work, page } = params;
+  // Typed searches are limited per visitor so a bot can't hammer the database (plain lists are cached).
+  const limited = q ? !(await allow("search", await clientIp())) : false;
   const [user, result, near] = await Promise.all([
     getCurrentUser().catch(() => null),
-    searchPublicJobs(params).catch(() => null),
+    limited ? Promise.resolve(null) : searchPublicJobs(params).catch(() => null),
     visitorCountry().catch(() => null),
   ]);
   const countryName = country ? (COUNTRIES.find((c) => c.code === country)?.name ?? country) : null;
@@ -99,7 +102,9 @@ export default async function PublicJobsPage({ searchParams }: { searchParams: P
         </div>
 
         {result === null ? (
-          <p className="mt-8 rounded-2xl bg-surface p-5 text-sm">Search isn&apos;t answering right now. Try again in a minute.</p>
+          <p className="mt-8 rounded-2xl bg-surface p-5 text-sm">
+            {limited ? "You've searched a lot in a short time. Wait a few minutes, then try again." : "Search isn't answering right now. Try again in a minute."}
+          </p>
         ) : rows.length === 0 ? (
           <div className="mt-8 rounded-2xl bg-surface p-5">
             <p className="font-black">No open jobs match that yet.</p>

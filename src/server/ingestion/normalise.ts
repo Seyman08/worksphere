@@ -157,3 +157,37 @@ export function dedupeKey(title: string, organisation: string | null, arrangemen
 export function contentHash(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
+
+/** Currencies where a yearly salary is always well into the thousands. */
+const STRONG_CURRENCIES = new Set(["USD", "GBP", "EUR", "CAD", "AUD", "CHF", "NZD", "SGD", "SEK", "NOK", "DKK"]);
+
+/**
+ * Corrects a pay period a source got wrong. Some sources label every salary
+ * "per year", so an hourly rate shows as "US$70–120 a year". Uses the
+ * listing's own words first ("per hour", "/hr", "monthly"), then the size of
+ * the figure: in strong currencies nobody earns under 1,000 a year for a job.
+ */
+export function plausiblePeriod(
+  salary: { min: number | null; max: number | null; currency: string | null; period: PayPeriod | null } | null,
+  text: string | null | undefined,
+): PayPeriod | null {
+  if (!salary) return null;
+  const said = salary.period;
+  const t = (text ?? "").toLowerCase();
+  const top = salary.max ?? salary.min ?? 0;
+  // Pay wording only ("per hour", "/hr", "$70 an hour"), never "8 hours a day" or "within a month".
+  const stated =
+    /(?:\bper|\/)\s?(?:hour|hr)\b|\d\s?(?:an|\/)\s?(?:hour|hr)\b|\bhourly (?:rate|pay)\b/.test(t) ? "hour"
+    : /(?:\bper|\/)\s?day\b|\bdaily rate\b/.test(t) ? "day"
+    : /(?:\bper|\/)\s?(?:month|mo)\b|\bmonthly (?:salary|pay|stipend|rate)\b/.test(t) ? "month"
+    : null;
+  if (said && said !== "year") return said;
+  // A stated period only wins if the figure fits it.
+  const fits = stated === "hour" ? top <= 1000 : stated === "day" ? top <= 5000 : stated === "month" ? top <= 100000 || !STRONG_CURRENCIES.has((salary.currency ?? "").toUpperCase()) : false;
+  if (stated && top && fits) return stated;
+  if (top && STRONG_CURRENCIES.has((salary.currency ?? "").toUpperCase())) {
+    if (top <= 500) return "hour";
+    if (top <= 1500) return "day";
+  }
+  return said;
+}

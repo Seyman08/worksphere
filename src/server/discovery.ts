@@ -1,11 +1,13 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { after } from "next/server";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { LIVE_BOARD_SOURCES, checkOne } from "@/server/liveness/run";
 import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams, toSearchArgs, type DiscoverParams } from "@/lib/discovery-params";
 import { cleanDescription } from "@/lib/text";
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { REGIONS, REGION_KEYS, mixByRegion } from "@/lib/regions";
-import { isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
+import { isBestMatch, isCloseMatch, isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
   id: string;
@@ -46,10 +48,16 @@ export type SearchRow = {
   total_count: number;
 };
 
-export type ScoredRow = SearchRow & { match: MatchResult; saved: boolean };
+export type ScoredRow = SearchRow & {
+  match: MatchResult;
+  saved: boolean;
+  /** Every box ticks: skills (80%+), role, way of working and location. Otherwise it's a close match. */
+  best?: boolean;
+};
 
-export async function loadMatchProfile(userId: string): Promise<MatchProfile> {
-  const supabase = await createClient();
+export async function loadMatchProfile(userId: string, client?: SupabaseClient): Promise<MatchProfile> {
+  // Scheduled jobs pass the server's own connection (there's no signed-in session).
+  const supabase = client ?? (await createClient());
   const [{ data: profile }, { data: skills }] = await Promise.all([
     supabase.from("candidate_profiles").select("*").eq("user_id", userId).maybeSingle(),
     supabase.from("profile_skills").select("skills(name)").eq("user_id", userId),
@@ -115,6 +123,8 @@ const noGeoFilter = (a: SearchArgs) => !a.p_countries && !a.p_place;
 
 export async function searchOpportunities(userId: string, params: DiscoverParams) {
   const supabase = await createClient();
+  // Typed searches are limited per person; browsing without words is light.
+  if (params.q.trim() && !(await allow("search", userId))) throw new Error(TOO_FAST);
   const runSearch = () => supabase.rpc("search_opportunities", toSearchArgs(params));
   const [first, profile] = await Promise.all([runSearch(), loadMatchProfile(userId)]);
   let { data, error } = first;
@@ -230,9 +240,9 @@ export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles"
  * mention the person's target roles or skills (any age, still open), plus the
  * newest month, each scored against their whole profile.
  */
-export async function bestMatches(userId: string, limit = 12): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[] }> {
-  const supabase = await createClient();
-  const profile = await loadMatchProfile(userId);
+export async function bestMatches(userId: string, limit = 12, client?: SupabaseClient): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[] }> {
+  const supabase = client ?? (await createClient());
+  const profile = await loadMatchProfile(userId, client);
   const query = profileSearchQuery(profile);
   const base = toSearchArgs(parseBestParams());
   const [byProfile, recent] = await Promise.all([
@@ -252,11 +262,16 @@ export async function bestMatches(userId: string, limit = 12): Promise<{ rows: S
   const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
   // Only the kind of work they're after: a job that just shares "developer"
   // or scores low on everything is never someone's best match.
+  // A best match ticks every box (skills 80%+, role, way of working, location);
+  // close matches come after, clearly labelled, never called "best".
   const ranked = pool
     .filter((r) => isRelevant(profile, r.title))
-    .map((r) => ({ ...r, match: scoreMatch(profile, r), saved: false }))
-    .filter((r) => r.match.score !== null && r.match.score >= MIN_BEST_SCORE)
-    .sort((a, b) => (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
+    .map((r) => {
+      const match = scoreMatch(profile, { ...r, description: r.excerpt });
+      return { ...r, match, saved: false, best: isBestMatch(match) };
+    })
+    .filter((r) => r.best || (isCloseMatch(r.match) && (r.match.score ?? 0) >= MIN_BEST_SCORE))
+    .sort((a, b) => Number(b.best) - Number(a.best) || (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
 
   // Every job here already has fresh proof it's open (search requires it). Ones
   // not re-checked in 12 hours are checked again in the background, after the

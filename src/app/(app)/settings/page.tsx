@@ -24,7 +24,7 @@ export default async function SettingsPage() {
     .maybeSingle();
 
   const [{ data: tg }, telegramAllowed] = await Promise.all([
-    supabase.from("telegram_links").select("enabled, username").eq("user_id", user.id).maybeSingle(),
+    supabase.from("telegram_links").select("enabled, username, morning_pack").eq("user_id", user.id).maybeSingle(),
     userHasFeature(createAdminClient(), user.id, "telegram").catch(() => false),
   ]);
 
@@ -77,7 +77,7 @@ export default async function SettingsPage() {
             <CardDescription>Job alerts, reminders and employer replies in Telegram. Part of Pro and Premium.</CardDescription>
           </CardHeader>
           <CardContent>
-            <TelegramCard available={telegramConfigured()} premium={telegramAllowed} linked={Boolean(tg)} enabled={tg?.enabled ?? false} username={(tg?.username as string | null) ?? null} />
+            <TelegramCard available={telegramConfigured()} premium={telegramAllowed} linked={Boolean(tg)} enabled={tg?.enabled ?? false} morningPack={(tg?.morning_pack as boolean | undefined) ?? true} username={(tg?.username as string | null) ?? null} />
           </CardContent>
         </Card>
 

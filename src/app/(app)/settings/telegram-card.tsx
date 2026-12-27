@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form-controls";
-import { setTelegramEnabled, startTelegramLink, unlinkTelegram } from "@/server/telegram/actions";
+import { setMorningPack, setTelegramEnabled, startTelegramLink, unlinkTelegram } from "@/server/telegram/actions";
 
 export function TelegramCard({
   available,
   premium,
   linked,
   enabled,
+  morningPack = true,
   username,
 }: {
   available: boolean;
@@ -20,6 +21,8 @@ export function TelegramCard({
   premium: boolean;
   linked: boolean;
   enabled: boolean;
+  /** The morning "Your Apply Pack is ready" message. */
+  morningPack?: boolean;
   username: string | null;
 }) {
   const router = useRouter();
@@ -58,6 +61,21 @@ export function TelegramCard({
               Disconnect
             </Button>
           </div>
+          {enabled ? (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={morningPack}
+                disabled={pending}
+                onChange={(e) => run(() => setMorningPack(e.target.checked))}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              <span>
+                Morning message: &ldquo;Your Apply Pack is ready&rdquo;, with today&apos;s best new matches (about 7:40am Lagos time). Only sent when
+                there&apos;s something new.
+              </span>
+            </label>
+          ) : null}
         </>
       ) : (
         <>

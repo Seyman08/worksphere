@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { fail, type ActionResult } from "@/lib/action-result";
@@ -33,6 +34,7 @@ const salarySchema = z.object({
 export async function shareSalary(_: unknown, form: FormData): Promise<ActionResult> {
   const { supabase, id } = await me();
   if (!id) return fail(EXPIRED);
+  if (!(await allow("share", id))) return fail(TOO_FAST);
   const p = salarySchema.safeParse(Object.fromEntries(form));
   if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the form.");
   const v = p.data;
@@ -77,6 +79,7 @@ const questionsSchema = z.object({
 export async function shareInterviewQuestions(_: unknown, form: FormData): Promise<ActionResult> {
   const { supabase, id } = await me();
   if (!id) return fail(EXPIRED);
+  if (!(await allow("share", id))) return fail(TOO_FAST);
   const p = questionsSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return fail("Add the company, the role and at least one question.");
   const questions = p.data.questions
@@ -106,6 +109,7 @@ const companySchema = z.string().trim().min(2, "Add the company name.").max(160)
 export async function offerReferrals(_: unknown, form: FormData): Promise<ActionResult> {
   const { supabase, id } = await me();
   if (!id) return fail(EXPIRED);
+  if (!(await allow("share", id))) return fail(TOO_FAST);
   const name = companySchema.safeParse(form.get("organisation_name"));
   if (!name.success) return fail(name.error.issues[0]?.message ?? "Add the company name.");
   const note = String(form.get("note") ?? "").trim().slice(0, 300) || null;

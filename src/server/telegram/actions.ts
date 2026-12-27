@@ -43,3 +43,12 @@ export async function unlinkTelegram(): Promise<Result> {
   revalidatePath("/settings");
   return { ok: true, message: "Telegram disconnected." };
 }
+
+/** Switches the morning "Your Apply Pack is ready" message on or off. */
+export async function setMorningPack(on: boolean): Promise<Result> {
+  const { supabase, id } = await userId();
+  if (!id) return { ok: false, message: "Your session has ended. Sign in again." };
+  const { error } = await supabase.from("telegram_links").update({ morning_pack: on }).eq("user_id", id);
+  revalidatePath("/settings");
+  return error ? { ok: false, message: "We couldn't change that. Try again." } : { ok: true, message: on ? "Morning message is on." : "Morning message is off." };
+}

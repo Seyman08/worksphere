@@ -151,9 +151,15 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
                   <MatchRing score={best.match.score ?? 0} size={92} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p id="best-match" className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">
-                    ★ Best match today
-                  </p>
+                  {best.best ? (
+                    <p id="best-match" className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1 text-xs font-black text-white">
+                      ★ Best match today
+                    </p>
+                  ) : (
+                    <p id="best-match" className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-black text-ink">
+                      Closest match today
+                    </p>
+                  )}
                   {open ? <p className="mt-2 flex items-center gap-1.5 text-xs font-extrabold text-success-600 sm:hidden">{open}</p> : null}
                   <div className="hidden sm:block">{details}</div>
                 </div>

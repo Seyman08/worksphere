@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { normaliseSkillName } from "@/lib/validation/profile";
@@ -89,6 +90,7 @@ async function readText(text: string): Promise<{ profile: CvProfile; usedAi: boo
 export async function readCv(formData: FormData): Promise<Result<{ profile: CvProfile; usedAi: boolean }>> {
   const { supabase, userId } = await session();
   if (!userId) return fail("Your session has ended. Sign in again.");
+  if (!(await allow("cvImport", userId))) return fail(TOO_FAST);
   let text: string | null = null;
   const docId = formData.get("documentId");
   const file = formData.get("file");

@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow, clientIp } from "@/server/rate-limit";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -31,6 +32,7 @@ async function inviteCode(): Promise<{ ref?: string }> {
 export async function signUp(input: unknown): Promise<ActionResult> {
   const parsed = signUpSchema.safeParse(input);
   if (!parsed.success) return fail("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
+  if (!(await allow("auth", await clientIp()))) return fail(TOO_FAST);
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -74,6 +76,7 @@ export async function signInWithGoogle(next?: string): Promise<ActionResult> {
 export async function requestPasswordReset(input: unknown): Promise<ActionResult> {
   const parsed = forgotPasswordSchema.safeParse(input);
   if (!parsed.success) return fail("Check the highlighted fields.", z.flattenError(parsed.error).fieldErrors);
+  if (!(await allow("auth", await clientIp()))) return fail(TOO_FAST);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {

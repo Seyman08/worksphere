@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -48,6 +49,7 @@ export async function runGeneration(input: unknown): Promise<ActionResult<{ id: 
 
   const { supabase, userId } = await session();
   if (!userId) return fail(EXPIRED);
+  if (!(await allow("ai", userId))) return fail(TOO_FAST);
 
   // Plan checks happen here, on the server.
   const [entitlements, { data: used }] = await Promise.all([getEntitlements(supabase, userId), supabase.rpc("my_ai_usage_this_month")]);

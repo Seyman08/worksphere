@@ -1,5 +1,6 @@
 "use server";
 
+import { TOO_FAST, allow } from "@/server/rate-limit";
 import { insertSubmittedOpportunity } from "@/server/opportunities/submit";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -50,6 +51,7 @@ export async function reportOpportunity(opportunityId: string, input: unknown): 
   if (!parsed.success) return fail("Choose a reason.", z.flattenError(parsed.error).fieldErrors as Record<string, string[]>);
   const { supabase, userId } = await session();
   if (!userId) return fail(EXPIRED);
+  if (!(await allow("report", userId))) return fail(TOO_FAST);
 
   const { error } = await supabase.from("opportunity_reports").insert({
     opportunity_id: opportunityId,
