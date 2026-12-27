@@ -115,7 +115,8 @@ export function profileSourceText(f: ProfileFacts): string {
   return profileToPrompt(f);
 }
 
-export type ListingContext = { title: string; organisation: string | null; text: string };
+/** skills: the job's own skill list, when it has one (used to show what the CV covers). */
+export type ListingContext = { title: string; organisation: string | null; text: string; skills?: string[] };
 
 /** The job or project, from the record and its linked listing. */
 export async function loadListingContext(supabase: SupabaseClient, userId: string, applicationId: string): Promise<{ listing: ListingContext; record: Record<string, unknown> } | null> {
@@ -144,6 +145,7 @@ export async function loadListingContext(supabase: SupabaseClient, userId: strin
       title: (record.title as string) ?? (opp?.title as string),
       organisation: (record.organisation_name as string) ?? (opp?.organisation_name as string) ?? null,
       text: parts.join("\n\n").slice(0, 12000) || "(No description saved. Base the output on the title only and say so.)",
+      skills: skills as string[],
     },
   };
 }

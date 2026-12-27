@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyTelegram } from "@/server/telegram/send";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { publicEnv } from "@/lib/env";
 import { pushPending } from "@/server/push/send";
@@ -15,6 +16,8 @@ export async function notifyUser(admin: SupabaseClient, userId: string, n: { tit
   try {
     await admin.from("notifications").insert({ user_id: userId, type: "hiring", title: n.title.slice(0, 200), body: n.body?.slice(0, 500) ?? null, link_path: n.link });
     await pushPending(admin, userId).catch(() => null);
+    // Their phone is always with them: Telegram too, if they've linked it.
+    await notifyTelegram(admin, userId, { title: n.title, lines: n.body ? [n.body] : [], link: n.link }).catch(() => null);
     if (!emailConfigured()) return;
     const [{ data: user }, { data: prefs }] = await Promise.all([
       admin.from("users").select("email, full_name").eq("id", userId).maybeSingle(),

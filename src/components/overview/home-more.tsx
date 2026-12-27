@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BellPlus, CalendarClock, FileUp, Lightbulb, Megaphone, PenLine } from "lucide-react";
+import { BellPlus, CalendarClock, FileUp, Lightbulb, Megaphone, PackageCheck } from "lucide-react";
 import { payFor } from "@/components/discover/opportunity-card";
 import { CountUp } from "@/components/motion/count-up";
 import { parseDiscoverParams } from "@/lib/discovery-params";
@@ -59,7 +59,7 @@ export function WeekAndToolsView({ done, day }: { done: number; day: number }) {
   const pct = Math.min(100, Math.round((done / WEEKLY_GOAL) * 100));
   const tip = TIPS[day % TIPS.length]!;
   const tools = [
-    { label: "Write a cover letter", href: "/assistant", icon: PenLine, tint: "bg-brand-100 text-brand-700" },
+    { label: "Today's Apply Pack", href: "/apply-pack", icon: PackageCheck, tint: "bg-brand-100 text-brand-700" },
     { label: "Upload a CV", href: "/documents", icon: FileUp, tint: "bg-success-50 text-success-900" },
     { label: "Set a job alert", href: "/alerts", icon: BellPlus, tint: "bg-sun text-sun-ink" },
     { label: "Post a job", href: "/hiring/new", icon: Megaphone, tint: "bg-danger-50 text-danger-900" },
@@ -89,8 +89,8 @@ export function WeekAndToolsView({ done, day }: { done: number; day: number }) {
                 ? `Send ${WEEKLY_GOAL} applications this week. Your best match is a good start.`
                 : `${WEEKLY_GOAL - done} more to hit ${WEEKLY_GOAL} this week. Keep going.`}
           </p>
-          <Link href="/discover" className="mt-2 inline-block text-sm font-black text-brand-700 hover:underline">
-            Find one to apply to
+          <Link href="/apply-pack" className="mt-2 inline-block text-sm font-black text-brand-700 hover:underline">
+            Open today&apos;s Apply Pack
           </Link>
         </div>
       </section>

@@ -1,3 +1,4 @@
+import { skillKey } from "@/lib/skill-canonical";
 import { z } from "zod";
 import { canonicalSkill } from "@/lib/skill-canonical";
 import { keepKnownIds, quoteAppearsIn, unsupportedNumbers, type Warning } from "./guards";
@@ -78,7 +79,8 @@ Return JSON:
   "portfolio_ids": ["<portfolio ids worth showing, if any>"],
   "advice": ["short tips on what the user could add to their profile to strengthen this application"]
 }
-Include every experience id you think is relevant, most recent first. Bullets must only restate what the profile says for that role.`;
+Include every experience id you think is relevant, most recent first. Bullets must only restate what the profile says for that role.
+Where the profile and the listing describe the same skill, tool or task in different words, use the listing's exact wording (so screening software and recruiters see the match), without adding anything the profile doesn't say. Put the skills the listing asks for first.`;
   const { data, meta } = await ask(tailoredSchema, RULES, prompt, 5000);
 
   const warnings: Warning[] = [];
@@ -131,7 +133,23 @@ Include every experience id you think is relevant, most recent first. Bullets mu
     if (check.length) warnings.push({ kind: "unsupported_number", detail: `${label} mentions ${check.join(", ")}, which isn't in your profile.` });
   }
 
-  return { output: renderCvText(cv), structured: { cv, advice: data.advice }, warnings, meta };
+  return { output: renderCvText(cv), structured: { cv, advice: data.advice, coverage: skillCoverage(cv, listing.skills ?? []) }, warnings, meta };
+}
+
+/**
+ * Which of the job's listed skills the tailored CV shows, and which it can't
+ * (because they aren't on the profile). Shown to the user so they can add
+ * the ones they really have and tailor again.
+ */
+export function skillCoverage(cv: TailoredCv, jobSkills: string[]): { covered: string[]; missing: string[] } {
+  const keys = new Set(cv.skills.map(skillKey));
+  const text = renderCvText(cv).toLowerCase();
+  const covered: string[] = [];
+  const missing: string[] = [];
+  for (const s of [...new Map(jobSkills.map((x) => [skillKey(x), x] as const)).values()]) {
+    (keys.has(skillKey(s)) || text.includes(s.toLowerCase()) ? covered : missing).push(s);
+  }
+  return { covered, missing };
 }
 
 export function renderCvText(cv: TailoredCv): string {
@@ -276,4 +294,56 @@ Every "quote" must be copied exactly from the CV.`;
     verified.length ? `\nWording to improve:\n${verified.map((u) => `• "${u.quote}" → ${u.suggestion}`).join("\n")}` : "",
   ].join("\n");
   return { output: output.trim(), structured, warnings, meta };
+}
+
+// ---------------------------------------------------------------------------
+// Mock interview practice: questions, then feedback on the user's own answers.
+// ---------------------------------------------------------------------------
+const practiceQuestionsSchema = z.object({
+  questions: z.array(z.object({ question: z.string().max(400), type: z.enum(["behavioural", "technical", "role", "motivation"]).catch("role"), tip: z.string().max(300).catch("") })).min(3).max(8),
+});
+export type PracticeQuestion = z.infer<typeof practiceQuestionsSchema>["questions"][number];
+
+export async function practiceQuestions(facts: ProfileFacts, listing: ListingContext, count = 5): Promise<{ questions: PracticeQuestion[]; meta: GenerationResult["meta"] }> {
+  const prompt = `Act as the interviewer for this job. Write ${count} questions you would really ask this candidate, in the order an interview would go: start with why this role, then the most important skills from the listing, at least one behavioural question ("Tell me about a time…"), and one about a gap between the profile and the listing.
+
+${wrap("profile", profileToPrompt(facts))}
+
+${listingBlock(listing)}
+
+Return JSON: {"questions": [{"question": "", "type": "behavioural|technical|role|motivation", "tip": "one short line on what a good answer covers"}]}`;
+  const { data, meta } = await ask(practiceQuestionsSchema, RULES, prompt, 2000);
+  return { questions: data.questions.slice(0, count), meta };
+}
+
+const practiceFeedbackSchema = z.object({
+  answers: z.array(
+    z.object({
+      score: z.number().int().min(1).max(5),
+      good: z.string().max(400),
+      improve: z.string().max(500),
+      stronger: z.string().max(1500),
+    }),
+  ),
+  overall: z.string().max(800),
+});
+export type PracticeFeedback = z.infer<typeof practiceFeedbackSchema>;
+
+export async function practiceFeedback(facts: ProfileFacts, listing: ListingContext, qa: { question: string; answer: string }[]): Promise<{ feedback: PracticeFeedback; meta: GenerationResult["meta"] }> {
+  const prompt = `You are an honest, encouraging interview coach. For each answer below, give feedback as the interviewer for this job would see it.
+- score: 1 (weak) to 5 (excellent), judged on relevance to the job, specific examples, structure (STAR for behavioural questions) and clarity.
+- good: what worked, specifically.
+- improve: the most useful change, specifically.
+- stronger: a better version of THEIR answer, spoken in the first person and under 150 words. Use only facts from their answer and the profile; never invent employers, numbers, results or skills. If they left it blank, outline how they could answer from their profile.
+Then "overall": two or three sentences on how the interview would have gone and what to practise next.
+
+${wrap("profile", profileToPrompt(facts))}
+
+${listingBlock(listing)}
+
+${wrap("answers", qa.map((x, i) => `Q${i + 1}: ${x.question}\nA${i + 1}: ${x.answer.trim() || "(no answer given)"}`).join("\n\n"))}
+
+Return JSON: {"answers": [{"score": 1-5, "good": "", "improve": "", "stronger": ""}], "overall": ""} with exactly ${qa.length} items in "answers", in order.`;
+  const { data, meta } = await ask(practiceFeedbackSchema, RULES, prompt, 5000);
+  return { feedback: data, meta };
 }

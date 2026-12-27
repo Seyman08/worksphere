@@ -3,6 +3,7 @@ import { httpUrlOrNull, isoOrNull, periodFromText, positiveOrNull } from "./norm
 import { adzuna, arbeitnow, arbeitnowUk, jooble, reed, remotive } from "./adapters-boards";
 import { himalayas, workable } from "./adapters-more";
 import { breezy, personio, recruitee, usajobs } from "./adapters-ats";
+import { jobtech, reliefweb, weworkremotely } from "./adapters-world";
 import { eachLimit } from "./concurrency";
 import type { FetchJson, ParsedListing, SourceAdapter } from "./types";
 
@@ -453,6 +454,9 @@ export const ADAPTERS: Record<string, SourceAdapter> = {
   personio,
   breezy,
   usajobs,
+  jobtech,
+  weworkremotely,
+  reliefweb,
 };
 
 export type { FetchJson };

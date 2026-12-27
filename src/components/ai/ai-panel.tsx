@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Mic, Sparkles } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { Alert } from "@/components/ui/form-controls";
 import { runGeneration } from "@/server/ai/actions";
@@ -96,6 +96,12 @@ export function AiPanel({
           </button>
         ))}
       </div>
+      {kind === "employment" ? (
+        <a href={`/interview-coach?app=${applicationId}`} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface p-3 text-sm font-medium transition-colors hover:border-brand-200 hover:bg-brand-50/40">
+          <Mic className="size-4 text-brand-600" aria-hidden /> Practise the interview out loud
+          <span className="ml-auto text-xs text-ink-faint">Interview coach</span>
+        </a>
+      ) : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
       <p className="text-xs text-ink-faint">
         AI drafts are built only from your profile and this {kind === "employment" ? "job" : "project"}, and nothing is sent anywhere. You review and approve everything.

@@ -10,7 +10,7 @@ import { notifyCompanyFollowers } from "@/server/companies/notify";
 export const dynamic = "force-dynamic";
 
 const BOARD_SOURCES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workable", "recruitee", "personio", "breezy"];
-const FEED_SOURCES = ["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "himalayas", "usajobs"];
+const FEED_SOURCES = ["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "himalayas", "usajobs", "jobtech", "weworkremotely", "reliefweb"];
 export const maxDuration = 300;
 
 function authorised(request: NextRequest): boolean {

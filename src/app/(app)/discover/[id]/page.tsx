@@ -22,6 +22,8 @@ import { cleanDescription } from "@/lib/text";
 import { loadMatchProfile } from "@/server/discovery";
 import { LIVE_BOARD_SOURCES } from "@/server/liveness/run";
 import { AiQuickStart } from "@/components/discover/ai-quick-start";
+import { RaiseMatch } from "@/components/discover/raise-match";
+import { matchBoost } from "@/lib/match-boost";
 import { ShareButton } from "@/components/discover/share-button";
 import { DeleteSubmitted } from "./delete-submitted";
 import { ReportForm } from "./report-form";
@@ -127,7 +129,7 @@ export default async function OpportunityPage({ params, searchParams }: { params
     .filter((x): x is string => Boolean(x))
     .sort();
 
-  const match = scoreMatch(profile, {
+  const matchInput = {
     title: opp.title,
     category: opp.category,
     arrangement: opp.arrangement,
@@ -145,7 +147,9 @@ export default async function OpportunityPage({ params, searchParams }: { params
     hourly_min: n(f?.hourly_min),
     hourly_max: n(f?.hourly_max),
     freelance_currency: (f?.currency as string) ?? null,
-  });
+  };
+  const match = scoreMatch(profile, matchInput);
+  const boost = matchBoost(profile, matchInput);
 
   const pay =
     formatPay(n(e?.salary_min), n(e?.salary_max), e?.salary_currency as string, e?.salary_period as string) ??
@@ -282,6 +286,8 @@ export default async function OpportunityPage({ params, searchParams }: { params
 
         <aside className="space-y-6">
           <ListingChecks assessment={assessment} />
+
+          {!expired ? <RaiseMatch boost={boost} /> : null}
 
           <Card>
             <CardHeader>

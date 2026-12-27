@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyTelegram } from "@/server/telegram/send";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLASSIFICATION_LABELS, classify, decideEmail, unwrapForwarded, type MatchTarget, type Message } from "@/lib/email-intel";
 
@@ -92,6 +93,17 @@ export async function ingestEmail(
       body: `From ${msg.fromName ?? msg.fromEmail}: ${msg.subject}`.slice(0, 300),
       link_path: linked ? `/${app?.kind === "freelance" ? "freelance" : "applications"}/${linked}` : `/emails?focus=${row.id}`,
     });
+    // Ping their phone: an employer replied. They may not open Gmail for hours.
+    if (app || classification !== "general") {
+      const who = msg.fromName ?? msg.fromEmail ?? "An employer";
+      const what = { interview_invite: "📅 Interview invite", offer: "🎉 Offer", assessment: "📝 Assessment", rejection: "Update", follow_up: "📩 Reply", general: "📩 Email" }[classification];
+      await notifyTelegram(admin, userId, {
+        title: app ? `${what}: ${who} replied about ${app.title}` : `${what} from ${who}`,
+        lines: [msg.subject.slice(0, 200), "Check your email for the full message."],
+        link: linked ? `/${app?.kind === "freelance" ? "freelance" : "applications"}/${linked}` : `/emails?focus=${row.id}`,
+        linkText: "See it in Worksphere",
+      }).catch(() => null);
+    }
   }
   return "stored";
 }

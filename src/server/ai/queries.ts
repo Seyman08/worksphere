@@ -25,7 +25,8 @@ const COLUMNS = "id, kind, status, output, output_structured, warnings, created_
 
 export async function loadGenerations(userId: string, filter: { applicationId?: string; documentVersionId?: string; limit?: number }) {
   const supabase = await createClient();
-  let q = supabase.from("ai_generations").select(COLUMNS).eq("user_id", userId).in("status", ["draft", "approved"]);
+  // Interview practice lives on the coach page, not in the drafts list.
+  let q = supabase.from("ai_generations").select(COLUMNS).eq("user_id", userId).in("status", ["draft", "approved"]).neq("kind", "interview_practice");
   if (filter.applicationId) q = q.eq("application_id", filter.applicationId);
   if (filter.documentVersionId) q = q.eq("document_version_id", filter.documentVersionId);
   const { data } = await q.order("created_at", { ascending: false }).limit(filter.limit ?? 20);

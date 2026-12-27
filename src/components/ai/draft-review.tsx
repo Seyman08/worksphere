@@ -195,6 +195,70 @@ function Analysis({ data, profileSkills }: { data: Record<string, unknown>; prof
   );
 }
 
+/** The job's skills: which this CV shows, and which are missing (tick the ones you have). */
+function SkillCoverage({ coverage }: { coverage: { covered: string[]; missing: string[] } }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [added, setAdded] = useState(false);
+  const { msg, pending, run } = useRun();
+  const total = coverage.covered.length + coverage.missing.length;
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3 text-sm">
+      <p className="font-medium">
+        This CV shows {coverage.covered.length} of the {total} skills the job asks for
+      </p>
+      {coverage.covered.length ? (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Skills the CV shows">
+          {coverage.covered.map((k) => (
+            <li key={k} className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2.5 py-1 text-xs font-medium text-success-900">
+              <Check className="size-3" aria-hidden /> {k}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {coverage.missing.length && !added ? (
+        <div className="mt-3">
+          <p className="text-ink-soft">Missing, because they aren&apos;t on your profile. Tick the ones you really have:</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {coverage.missing.map((k) => {
+              const on = picked.includes(k);
+              return (
+                <li key={k}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setPicked((p) => (on ? p.filter((x) => x !== k) : [...p, k]))}
+                    className={cn("rounded-full border px-2.5 py-1 text-xs font-medium", on ? "border-brand-600 bg-brand-600 text-white" : "border-line hover:border-brand-500")}
+                  >
+                    {k}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <Button
+            className="mt-2"
+            size="sm"
+            variant="secondary"
+            loading={pending}
+            disabled={!picked.length}
+            onClick={() =>
+              run(async () => {
+                const r = await addSkillsToProfile(picked);
+                if (r.ok) setAdded(true);
+                return r;
+              })
+            }
+          >
+            {picked.length ? `I have ${picked.length === 1 ? "this" : "these"}: add to my profile` : "Tick the skills you have"}
+          </Button>
+        </div>
+      ) : null}
+      {added ? <p className="mt-2 text-success-900">Added. Press Tailor my CV again and the new CV will include them.</p> : null}
+      {msg && !msg.ok ? <p className="mt-2 text-danger-600">{msg.text}</p> : null}
+    </div>
+  );
+}
+
 export function DraftReview({ gen, profileSkills = [] }: { gen: Generation; profileSkills?: string[] }) {
   const s = gen.output_structured ?? {};
   const [text, setText] = useState(gen.output ?? "");
@@ -203,6 +267,7 @@ export function DraftReview({ gen, profileSkills = [] }: { gen: Generation; prof
   const { msg, pending, run } = useRun();
   const draft = gen.status === "draft";
   const advice = Array.isArray(s.advice) ? (s.advice as string[]) : [];
+  const coverage = (s.coverage as { covered: string[]; missing: string[] } | undefined) ?? null;
 
   return (
     <article className="space-y-4 rounded-xl border border-brand-200 bg-brand-50/30 p-4">
@@ -228,6 +293,7 @@ export function DraftReview({ gen, profileSkills = [] }: { gen: Generation; prof
         </div>
       ) : null}
 
+      {gen.kind === "cv_tailoring" && coverage && coverage.covered.length + coverage.missing.length ? <SkillCoverage coverage={coverage} /> : null}
       {gen.kind === "cv_tailoring" && cv ? <CvEditor cv={cv} readOnly={!draft} onChange={setCv} /> : null}
       {gen.kind === "cover_letter" || gen.kind === "proposal" ? (
         <textarea aria-label={KIND_LABELS[gen.kind]} readOnly={!draft} value={text} onChange={(e) => setText(e.target.value)} rows={14} className={textareaClass} />

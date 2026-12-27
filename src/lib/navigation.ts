@@ -13,7 +13,7 @@ import {
   Settings,
   UserRound,
   Wrench,
-  type LucideIcon, Gift } from "lucide-react";
+  type LucideIcon, Gift, Mic, PackageCheck } from "lucide-react";
 
 export type NavItem = {
   href: string;
@@ -26,6 +26,8 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Home", icon: LayoutDashboard, milestone: 1 },
   { href: "/discover", label: "Discover", icon: Compass, milestone: 3 },
+  { href: "/apply-pack", label: "Apply Pack", icon: PackageCheck, milestone: 3 },
+  { href: "/interview-coach", label: "Interview coach", icon: Mic, milestone: 5 },
   { href: "/saved", label: "Saved", icon: Bookmark, milestone: 4 },
   { href: "/applications", label: "My Applications", icon: BriefcaseBusiness, milestone: 4 },
   { href: "/freelance", label: "Freelance Projects", icon: Wrench, milestone: 4 },
