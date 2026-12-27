@@ -1,3 +1,5 @@
+import { extractPlace } from "./places";
+import { REGIONS, isRegion } from "./regions";
 import { z } from "zod";
 
 export const CATEGORY_LABELS: Record<string, string> = {
@@ -47,6 +49,11 @@ export const discoverParamsSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v && /^[A-Za-z]{2}$/.test(v) ? v.toUpperCase() : null)),
+  /** One-tap region chip: ng, africa, uk, europe, remote, asia, americas. */
+  region: z
+    .string()
+    .optional()
+    .transform((v) => (isRegion(v) ? v : null)),
   source: multi(["remoteok", "jobicy", "remotive", "arbeitnow", "arbeitnow_uk", "reed", "adzuna", "jooble", "greenhouse", "lever", "ashby", "smartrecruiters", "workable", "himalayas", "recruitee", "personio", "breezy", "usajobs", "user_submitted", "worksphere"] as const),
   minSalary: posInt(100_000_000),
   currency: z
@@ -92,11 +99,18 @@ export function effectiveSort(p: DiscoverParams): keyof typeof SORTS {
 export function toSearchArgs(p: DiscoverParams) {
   const sort = effectiveSort(p);
   const byMatch = sort === "match";
+  // "developer Lagos": search "developer" in jobs located in Lagos.
+  const where = extractPlace(p.q);
+  // A chosen country wins over a region chip; the Remote chip means remote work anywhere.
+  const region = p.region ? REGIONS[p.region] : null;
+  const regionCountries = region?.countries ? [...region.countries] : null;
+  const work = p.region === "remote" ? [...new Set([...p.work, "remote" as const])] : p.work;
   return {
-    p_query: p.q || null,
+    p_query: where.rest || null,
+    p_place: where.place,
     p_categories: p.type.length ? p.type : null,
-    p_arrangements: p.work.length ? p.work : null,
-    p_countries: p.country ? [p.country] : null,
+    p_arrangements: work.length ? work : null,
+    p_countries: p.country ? [p.country] : regionCountries ?? (where.country ? [where.country] : null),
     p_employment_types: p.etype.length ? p.etype : null,
     p_seniority: p.level.length ? p.level : null,
     p_min_salary: p.minSalary && p.currency ? p.minSalary : null,
@@ -142,6 +156,7 @@ export function describeSearch(p: DiscoverParams): string {
   if (p.q) bits.push(`“${p.q}”`);
   if (p.type.length) bits.push(p.type.map((t) => CATEGORY_LABELS[t] ?? t).join("/"));
   if (p.work.length) bits.push(p.work.map((w) => ARRANGEMENT_LABELS[w] ?? w).join("/"));
+  if (p.region && p.region !== "remote") bits.push(REGIONS[p.region].label);
   if (p.etype.length) bits.push(p.etype.map((t) => EMPLOYMENT_TYPE_LABELS[t] ?? t).join("/"));
   if (p.level.length) bits.push(p.level.map((l) => LEVEL_LABELS[l] ?? l).join("/"));
   if (p.country) bits.push(p.country);

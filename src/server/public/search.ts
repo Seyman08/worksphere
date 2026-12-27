@@ -1,5 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
+import { extractPlace } from "@/lib/places";
+import { REGIONS, isRegion, mixByRegion, type RegionKey } from "@/lib/regions";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export type PublicListing = {
@@ -16,58 +18,60 @@ export type PublicListing = {
   salary_period: string | null;
   excerpt: string | null;
   source_key: string | null;
+  country: string | null;
   total_count: number;
 };
 
 export const PUBLIC_PAGE_SIZE = 20;
 export const PUBLIC_MAX_PAGES = 5;
 
-/** The places visitors can narrow to without signing in. */
-export const PLACES = {
-  ng: { label: "Nigeria", countries: ["NG"], remote: false },
-  africa: { label: "Africa", countries: ["NG", "GH", "KE", "ZA", "EG", "RW", "UG", "TZ", "ET", "MA"], remote: false },
-  uk: { label: "UK", countries: ["GB"], remote: false },
-  remote: { label: "Remote", countries: null, remote: true },
-} as const;
-export type PlaceKey = keyof typeof PLACES;
+/** The regions visitors can narrow to without signing in (same chips as Discover). */
+export const PLACES = REGIONS;
+export type PlaceKey = RegionKey;
 
 export function parsePublicSearch(sp: Record<string, string | string[] | undefined>) {
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
   const q = one(sp.q).trim().slice(0, 120);
   const w = one(sp.where).toLowerCase();
-  const where = (w in PLACES ? w : null) as PlaceKey | null;
+  const where = isRegion(w) ? w : null;
+  const c = one(sp.country).toUpperCase();
+  const country = /^[A-Z]{2}$/.test(c) ? c : null;
   const page = Math.min(PUBLIC_MAX_PAGES, Math.max(1, Number.parseInt(one(sp.page), 10) || 1));
-  return { q, where, page };
+  return { q, where, country, page };
 }
 
 /** Open, public jobs only: the search itself hides personal listings and anything not proven open. */
 export async function searchPublicJobs(params: ReturnType<typeof parsePublicSearch>) {
   // The plain lists (no search words) are the same for everyone: keep them for 10 minutes.
-  if (!params.q) return cachedPlaceList(params.where ?? "all", params.page);
+  if (!params.q) return cachedPlaceList(params.where ?? "all", params.country ?? "", params.page);
   return runPublicSearch(params);
 }
 
 const cachedPlaceList = unstable_cache(
-  (where: string, page: number) => runPublicSearch({ q: "", where: where === "all" ? null : (where as PlaceKey), page }),
+  (where: string, country: string, page: number) => runPublicSearch({ q: "", where: where === "all" ? null : (where as PlaceKey), country: country || null, page }),
   ["public-jobs-list"],
   { revalidate: 600 },
 );
 
-async function runPublicSearch({ q, where, page }: ReturnType<typeof parsePublicSearch>) {
+async function runPublicSearch({ q, where, country, page }: ReturnType<typeof parsePublicSearch>) {
   const place = where ? PLACES[where] : null;
+  // A town or city in the search ("nurse Lagos") filters to jobs located there.
+  const typed = extractPlace(q);
   const admin = createAdminClient();
   const { data, error } = await admin.rpc("search_opportunities", {
-    p_query: q || null,
-    p_arrangements: place?.remote ? ["remote"] : null,
-    p_countries: place?.countries ? [...place.countries] : null,
-    p_sort: q ? "relevance" : "newest",
+    p_query: typed.rest || null,
+    p_place: typed.place,
+    p_arrangements: where === "remote" ? ["remote"] : null,
+    p_countries: country ? [country] : place?.countries ? [...place.countries] : typed.country ? [typed.country] : null,
+    p_sort: typed.rest ? "relevance" : "newest",
     p_limit: PUBLIC_PAGE_SIZE * PUBLIC_MAX_PAGES,
     p_offset: 0,
   });
   if (error) throw new Error(error.message);
   const all = (data ?? []) as PublicListing[];
-  // A typed search keeps its best-first order; the plain list is mixed so one big batch can't fill it.
-  const ordered = q ? all : mixSources(all);
+  // A typed search keeps its best-first order. The plain list is mixed by part
+  // of the world (and by source), so every region shows up near the top.
+  const ordered = q ? all : mixByRegion(mixSources(all));
   const start = (page - 1) * PUBLIC_PAGE_SIZE;
   return { rows: ordered.slice(start, start + PUBLIC_PAGE_SIZE), total: all[0]?.total_count ?? 0, shown: all.length };
 }

@@ -16,7 +16,8 @@ describe("public job search", () => {
     expect(new Set(out).size).toBe(6);
   });
   it("reads safe search options", () => {
-    expect(parsePublicSearch({ q: " nurse ", where: "NG", page: "9" })).toEqual({ q: "nurse", where: "ng", page: 5 });
+    expect(parsePublicSearch({ q: " nurse ", where: "NG", page: "9" })).toEqual({ q: "nurse", where: "ng", country: null, page: 5 });
+    expect(parsePublicSearch({ where: "europe", country: "ke" })).toMatchObject({ where: "europe", country: "KE" });
     expect(parsePublicSearch({ where: "mars" }).where).toBeNull();
   });
 });
