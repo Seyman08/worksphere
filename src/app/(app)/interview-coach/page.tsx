@@ -25,8 +25,9 @@ export default async function InterviewCoachPage({ searchParams }: { searchParam
     <div className="mx-auto max-w-3xl">
       <h1 className="text-2xl font-black sm:text-3xl">Interview coach</h1>
       <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-        Practise before the real thing. You get the questions an interviewer for that job would ask, answer them by typing or out loud, then
-        get honest feedback and a stronger version of each answer, built only from your own experience.
+        A mock interview before the real one. An AI interviewer asks the questions this employer is likely to ask, listens to your answers,
+        and follows up the way a real interviewer would. Answer out loud or by typing. At the end you get a scorecard and a stronger version of
+        each answer, built only from your own experience.
       </p>
       <div className="mt-6">
         <Coach jobs={jobs} initial={app ?? null} />

@@ -5,14 +5,15 @@ import { fail, type ActionResult } from "@/lib/action-result";
 import { getEntitlements } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 import { loadListingContext, loadProfileFacts } from "@/server/ai/context";
-import { practiceFeedback, practiceQuestions, type PracticeFeedback, type PracticeQuestion } from "@/server/ai/generators";
+import { interviewNext, practiceFeedback, practiceQuestions, type PracticeFeedback, type PracticeQuestion } from "@/server/ai/generators";
+import { pairUp, type InterviewTurn } from "@/lib/interview";
 import { AiNotConfiguredError, AiProviderError, isAiConfigured } from "@/server/ai/provider";
 
 const EXPIRED = "Your session has expired. Please sign in again.";
 const id = z.string().uuid();
 
-/** Signed in, AI on, plan allows it, and at least one AI use left this month. */
-async function ready() {
+/** Signed in, AI on, plan allows it, and enough AI uses left this month (an interview needs 2). */
+async function ready(needed = 1) {
   if (!isAiConfigured()) return { error: "AI isn't set up on this server yet." } as const;
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
@@ -21,7 +22,9 @@ async function ready() {
   const [ent, { data: used }] = await Promise.all([getEntitlements(supabase, userId), supabase.rpc("my_ai_usage_this_month")]);
   if (!ent.features.ai_cv) return { error: "Interview practice is part of the Pro and Premium plans." } as const;
   const monthly = ent.limits.ai_generations_monthly ?? 0;
-  if (Number(used ?? 0) >= monthly) return { error: `You've used all ${monthly} AI uses this month. They reset on the 1st. Invite friends to get more.` } as const;
+  const left = monthly - Number(used ?? 0);
+  if (left <= 0) return { error: `You've used all ${monthly} AI uses this month. They reset on the 1st. Invite friends to get more.` } as const;
+  if (left < needed) return { error: `A practice interview needs ${needed} AI uses and you have ${left} left this month. They reset on the 1st.` } as const;
   return { supabase, userId } as const;
 }
 
@@ -32,9 +35,9 @@ function aiError(error: unknown): string {
 }
 
 /** Writes the interviewer's questions for this job (1 AI use). */
-export async function startPractice(applicationId: string): Promise<ActionResult<{ id: string; questions: PracticeQuestion[] }>> {
+export async function startPractice(applicationId: string): Promise<ActionResult<{ id: string; questions: PracticeQuestion[]; opening: string }>> {
   if (!id.safeParse(applicationId).success) return fail("Choose a job to practise for.");
-  const r = await ready();
+  const r = await ready(2);
   if ("error" in r) return fail(r.error ?? "Something went wrong.");
   const { supabase, userId } = r;
   const ctx = await loadListingContext(supabase, userId, applicationId);
@@ -42,6 +45,9 @@ export async function startPractice(applicationId: string): Promise<ActionResult
   try {
     const facts = await loadProfileFacts(supabase, userId);
     const { questions, meta } = await practiceQuestions(facts, ctx.listing);
+    const first = (facts.fullName || "").split(" ")[0];
+    const opening = `Hi${first ? ` ${first}` : ""}, thanks for joining. I'll be interviewing you for the ${ctx.listing.title} role${ctx.listing.organisation ? ` at ${ctx.listing.organisation}` : ""}. Let's begin. ${questions[0]!.question}`;
+    const live: LiveState = { questions, transcript: [{ role: "interviewer", text: opening, ask: questions[0]!.question }], index: 0, followUps: 0, followedUp: false, turns: 0 };
     const { data: row, error } = await supabase
       .from("ai_generations")
       .insert({
@@ -52,7 +58,7 @@ export async function startPractice(applicationId: string): Promise<ActionResult
         model: meta.model,
         input_refs: { applicationId, step: "questions" },
         output: questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n"),
-        output_structured: { questions },
+        output_structured: live,
         status: "draft",
         input_tokens: meta.inputTokens,
         output_tokens: meta.outputTokens,
@@ -60,34 +66,131 @@ export async function startPractice(applicationId: string): Promise<ActionResult
       .select("id")
       .single();
     if (error || !row) return fail("We couldn't save the practice. Please try again.");
-    return { ok: true, data: { id: row.id as string, questions } };
+    return { ok: true, data: { id: row.id as string, questions, opening } };
   } catch (error) {
     console.error("[coach] questions", error);
     return fail(aiError(error));
   }
 }
 
+/** Where a live interview is: the plan, everything said so far, and limits. */
+type LiveState = {
+  questions: PracticeQuestion[];
+  transcript: InterviewTurn[];
+  /** The planned question being answered now. */
+  index: number;
+  followUps: number;
+  /** Whether the current planned question has had its follow-up already. */
+  followedUp: boolean;
+  turns: number;
+  done?: boolean;
+};
+
+/** At most this many follow-ups in one interview, and one per planned question. */
+const MAX_FOLLOW_UPS = 3;
+/** Hard cap on answers in one interview (the turns don't count as AI uses). */
+const MAX_TURNS = 12;
+/** An interview older than this can't be continued. */
+const SESSION_HOURS = 3;
+
+const turnSchema = z.string().trim().min(1).max(4000);
+
+async function loadLive(practiceId: string) {
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId) return { error: EXPIRED } as const;
+  const { data: session } = await supabase
+    .from("ai_generations")
+    .select("id, application_id, output_structured, created_at")
+    .eq("id", practiceId)
+    .eq("user_id", userId)
+    .eq("kind", "interview_practice")
+    .maybeSingle();
+  const live = session?.output_structured as LiveState | null;
+  if (!session?.application_id || !live?.questions?.length || !Array.isArray(live.transcript)) return { error: "That practice interview no longer exists." } as const;
+  return { supabase, userId, session, live } as const;
+}
+
+/**
+ * The candidate's answer, then what the interviewer says next: a short
+ * reaction plus a follow-up or the next planned question. Part of the
+ * interview's 2 AI uses, so not counted again; capped per interview.
+ */
+export async function interviewTurn(practiceId: string, answer: string): Promise<ActionResult<{ say: string; done: boolean; question: number; of: number }>> {
+  const a = turnSchema.safeParse(answer);
+  if (!id.safeParse(practiceId).success || !a.success) return fail("Say or type your answer first.");
+  if (!isAiConfigured()) return fail("AI isn't set up on this server yet.");
+  const r = await loadLive(practiceId);
+  if ("error" in r) return fail(r.error ?? "Something went wrong.");
+  const { supabase, userId, session, live } = r;
+  if (live.done) return fail("This interview has finished. Get your feedback, or start a new one.");
+  if (Date.now() - Date.parse(session.created_at as string) > SESSION_HOURS * 3_600_000) return fail("This interview has timed out. Start a new one.");
+  if (live.turns >= MAX_TURNS) return fail("That's the end of this interview. Get your feedback.");
+  const ctx = await loadListingContext(supabase, userId, session.application_id as string);
+  if (!ctx) return fail("That application no longer exists.");
+
+  const transcript: InterviewTurn[] = [...live.transcript, { role: "candidate", text: a.data }];
+  const nextPlanned = live.questions[live.index + 1]?.question ?? null;
+  const mayFollowUp = !live.followedUp && live.followUps < MAX_FOLLOW_UPS && live.turns + 1 < MAX_TURNS && a.data.length < 3000;
+  let acknowledge = "";
+  let followUp: string | null = null;
+  try {
+    const facts = await loadProfileFacts(supabase, userId);
+    ({ acknowledge, followUp } = await interviewNext(facts, ctx.listing, transcript, nextPlanned, mayFollowUp));
+  } catch (error) {
+    // The interview carries on without the reaction rather than stopping.
+    console.error("[coach] turn", error);
+  }
+
+  const next: LiveState = { ...live, transcript, turns: live.turns + 1 };
+  let say: string;
+  let ask: string | undefined;
+  if (followUp) {
+    ask = followUp;
+    next.followUps += 1;
+    next.followedUp = true;
+    say = [acknowledge, followUp].filter(Boolean).join(" ");
+  } else if (nextPlanned && next.turns < MAX_TURNS) {
+    next.index += 1;
+    next.followedUp = false;
+    ask = nextPlanned;
+    say = [acknowledge, nextPlanned].filter(Boolean).join(" ");
+  } else {
+    next.done = true;
+    say = [acknowledge, "That's all my questions. Thank you for your time today. Let's look at how you did."].filter(Boolean).join(" ");
+  }
+  next.transcript = [...transcript, { role: "interviewer", text: say, ...(ask ? { ask } : {}) }];
+  const { error } = await supabase.from("ai_generations").update({ output_structured: next }).eq("id", practiceId).eq("user_id", userId);
+  if (error) return fail("We couldn't save that answer. Please try again.");
+  return { ok: true, data: { say, done: Boolean(next.done), question: next.index + 1, of: live.questions.length } };
+}
+
 const answersSchema = z.array(z.string().max(4000)).min(1).max(8);
 
-/** Feedback on every answer at once (1 AI use), kept with the session. */
-export async function finishPractice(practiceId: string, answers: string[]): Promise<ActionResult<{ feedback: PracticeFeedback }>> {
-  const a = answersSchema.safeParse(answers);
-  if (!id.safeParse(practiceId).success || !a.success) return fail("Answer at least one question first.");
-  if (!a.data.some((x) => x.trim().length >= 10)) return fail("Write or say a little more before asking for feedback.");
-  const r = await ready();
+/** Feedback on the whole interview at once (the interview's second AI use), kept with the session. */
+export async function finishPractice(practiceId: string, answers?: string[]): Promise<ActionResult<{ feedback: PracticeFeedback; qa: { question: string; answer: string }[] }>> {
+  if (!id.safeParse(practiceId).success) return fail("That practice interview no longer exists.");
+  if (!isAiConfigured()) return fail("AI isn't set up on this server yet.");
+  const r = await loadLive(practiceId);
   if ("error" in r) return fail(r.error ?? "Something went wrong.");
-  const { supabase, userId } = r;
-  const { data: session } = await supabase.from("ai_generations").select("id, application_id, output_structured").eq("id", practiceId).eq("user_id", userId).eq("kind", "interview_practice").maybeSingle();
-  const questions = ((session?.output_structured as { questions?: PracticeQuestion[] } | null)?.questions ?? []).slice(0, a.data.length);
-  if (!session?.application_id || !questions.length) return fail("That practice session no longer exists.");
+  const { supabase, userId, session, live } = r;
+  // A live interview's transcript, or (older sessions) typed answers to the planned questions.
+  let qa = pairUp(live.transcript);
+  if (!qa.length && answers) {
+    const a = answersSchema.safeParse(answers);
+    if (!a.success) return fail("Answer at least one question first.");
+    qa = live.questions.slice(0, a.data.length).map((q, i) => ({ question: q.question, answer: a.data[i] ?? "" }));
+  }
+  qa = qa.slice(0, 12);
+  if (!qa.some((x) => x.answer.trim().length >= 10)) return fail("Answer at least one question with a little more before asking for feedback.");
   const ctx = await loadListingContext(supabase, userId, session.application_id as string);
   if (!ctx) return fail("That application no longer exists.");
   try {
     const facts = await loadProfileFacts(supabase, userId);
-    const qa = questions.map((q, i) => ({ question: q.question, answer: a.data[i] ?? "" }));
     const { feedback, meta } = await practiceFeedback(facts, ctx.listing, qa);
-    const structured = { questions, answers: a.data, feedback };
-    // The feedback counts as its own AI use; the session keeps everything together.
+    const structured = { ...live, done: true, qa, feedback };
+    // The feedback counts as the interview's second AI use; the session keeps everything together.
     await supabase.from("ai_generations").insert({
       user_id: userId,
       kind: "interview_practice",
@@ -102,7 +205,7 @@ export async function finishPractice(practiceId: string, answers: string[]): Pro
       output_tokens: meta.outputTokens,
     });
     await supabase.from("ai_generations").update({ output_structured: structured, status: "approved" }).eq("id", practiceId).eq("user_id", userId);
-    return { ok: true, data: { feedback } };
+    return { ok: true, data: { feedback, qa } };
   } catch (error) {
     console.error("[coach] feedback", error);
     return fail(aiError(error));
