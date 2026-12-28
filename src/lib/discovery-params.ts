@@ -18,7 +18,9 @@ export const EMPLOYMENT_TYPE_LABELS: Record<string, string> = {
 };
 export const LEVEL_LABELS: Record<string, string> = { entry: "Entry", junior: "Junior", mid: "Mid", senior: "Senior", lead: "Lead", principal: "Principal", executive: "Executive" };
 export const SORTS = { match: "Best match", relevance: "Relevance", newest: "Recently published", discovered: "Recently discovered", compensation: "Highest pay", deadline: "Closing soonest" } as const;
-export const POSTED_WITHIN = { "1": "Last 24 hours", "3": "Last 3 days", "7": "Last week", "14": "Last 2 weeks", "30": "Last month" } as const;
+export const POSTED_WITHIN = { "1": "Last 24 hours", "3": "Last 3 days", "7": "Last week", "14": "Last 2 weeks" } as const;
+/** Jobs older than this are closed everywhere: only fresh jobs are shown. */
+export const MAX_JOB_AGE_DAYS = 21;
 
 export const PAGE_SIZE = 20;
 /** Match sorting scores this many of the newest results in memory. */

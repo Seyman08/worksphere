@@ -153,7 +153,7 @@ export async function HomeMore({ userId }: { userId: string }) {
     searchOpportunities(userId, parseDiscoverParams({ sort: "newest", posted: "7" }))
       .then((r) => r.rows.slice(0, 8))
       .catch(() => [] as ScoredRow[]),
-    searchOpportunities(userId, parseDiscoverParams({ type: ["freelance", "gig", "consulting"], posted: "30" }))
+    searchOpportunities(userId, parseDiscoverParams({ type: ["freelance", "gig", "consulting"], posted: "14" }))
       .then((r) => r.rows.slice(0, 4))
       .catch(() => [] as ScoredRow[]),
     supabase

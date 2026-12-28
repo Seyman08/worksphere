@@ -66,7 +66,7 @@ export function DiscoverFilters({ params, sources }: { params: DiscoverParams; s
       </Group>
       <Group title="Date posted">
         <select name="posted" aria-label="Date posted" defaultValue={params.posted?.toString() ?? ""} className={selectClass}>
-          <option value="">Any time</option>
+          <option value="">Last 3 weeks</option>
           {Object.entries(POSTED_WITHIN).map(([v, l]) => (
             <option key={v} value={v}>
               {l}

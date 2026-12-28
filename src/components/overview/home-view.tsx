@@ -199,7 +199,7 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
               <p className="text-sm text-ink-soft">
                 {data.searching
                   ? "We're searching the job sites for your roles now and checking each job is still open. Your best match will appear here in a minute or two."
-                  : "There's no open job that fits your roles right now. We search the job sites for you every day, so check back soon."}
+                  : "No open job for your roles was posted in the last week. We search the job sites for you every day, so check back soon, or add more roles to your profile."}
               </p>
               {data.searching ? <SearchingRefresh /> : null}
               <div className="flex flex-wrap gap-2">

@@ -244,23 +244,56 @@ export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles"
 export async function bestMatches(userId: string, limit = 12, client?: SupabaseClient): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[]; skillGaps: string[] }> {
   const supabase = client ?? (await createClient());
   const profile = await loadMatchProfile(userId, client);
-  const query = profileSearchQuery(profile);
   const base = toSearchArgs(parseBestParams());
-  const [byProfile, recent] = await Promise.all([
-    query ? supabase.rpc("search_opportunities", { ...base, p_query: query, p_sort: "relevance", p_limit: 200, p_offset: 0 }) : Promise.resolve({ data: [], error: null }),
-    worldPool(supabase, { ...base, p_posted_within_days: 30 }, 30)
-      .then((rows) => ({ data: rows as unknown as Record<string, unknown>[], error: null as { message: string } | null }))
-      .catch((e: Error) => ({ data: [] as Record<string, unknown>[], error: { message: e.message } })),
-  ]);
-  if (byProfile.error) console.error("[best matches] profile search", byProfile.error.message);
-  if (recent.error) console.error("[best matches] recent", recent.error.message);
-
-  const seen = new Set<string>();
-  const pool = [...((byProfile.data ?? []) as Record<string, unknown>[]), ...((recent.data ?? []) as Record<string, unknown>[])]
-    .map(normaliseRow)
-    .filter((r) => !seen.has(r.id) && seen.add(r.id));
-
+  const roles = profile.preferredTitles.slice(0, 5);
   const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
+  const weekAgo = Date.now() - BEST_WITHIN_DAYS * 86_400_000;
+
+  let pool: SearchRow[];
+  if (roles.length) {
+    // Jobs for the roles on your profile, posted in the last week: the same
+    // search Discover runs for each role ("WordPress Developer", then "Web Developer").
+    const searches = await Promise.all(
+      roles.flatMap((role) =>
+        roleSpellings(role)
+          .slice(0, 2)
+          .map((spelling) =>
+            supabase.rpc("search_opportunities", {
+              ...base,
+              p_query: spelling.replace(/["'()<>:&|!\\-]/g, " "),
+              p_sort: "newest",
+              p_posted_within_days: BEST_WITHIN_DAYS,
+              p_limit: 150,
+              p_offset: 0,
+            }),
+          ),
+      ),
+    );
+    for (const r of searches) if (r.error) console.error("[best matches] role search", r.error.message);
+    const seen = new Set<string>();
+    pool = searches
+      .flatMap((r) => ((r.error ? [] : r.data) ?? []) as Record<string, unknown>[])
+      .map(normaliseRow)
+      // The role has to be in the title: a sales or backend job that mentions
+      // WordPress in its text isn't a WordPress Developer job.
+      .filter((r) => !seen.has(r.id) && seen.add(r.id) && roleRank(profile, r.title) < 100 && posted(r) >= weekAgo);
+  } else {
+    // No roles yet: jobs that mention their skills, plus the newest.
+    const query = profileSearchQuery(profile);
+    const [byProfile, recent] = await Promise.all([
+      query ? supabase.rpc("search_opportunities", { ...base, p_query: query, p_sort: "relevance", p_limit: 200, p_offset: 0 }) : Promise.resolve({ data: [], error: null }),
+      worldPool(supabase, { ...base, p_posted_within_days: 21 }, 30)
+        .then((rows) => ({ data: rows as unknown as Record<string, unknown>[], error: null as { message: string } | null }))
+        .catch((e: Error) => ({ data: [] as Record<string, unknown>[], error: { message: e.message } })),
+    ]);
+    if (byProfile.error) console.error("[best matches] profile search", byProfile.error.message);
+    if (recent.error) console.error("[best matches] recent", recent.error.message);
+    const seen = new Set<string>();
+    pool = [...((byProfile.data ?? []) as Record<string, unknown>[]), ...((recent.data ?? []) as Record<string, unknown>[])]
+      .map(normaliseRow)
+      .filter((r) => !seen.has(r.id) && seen.add(r.id));
+  }
+
   // Only the kind of work they're after: a job that just shares "developer"
   // or scores low on everything is never someone's best match.
   // A best match ticks every box (skills 80%+, role, way of working, location).
@@ -330,6 +363,9 @@ function skillGaps(profile: MatchProfile, pool: SearchRow[]): string[] {
   }
   return [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k);
 }
+
+/** Home's matches are jobs posted in the last week. */
+export const BEST_WITHIN_DAYS = 7;
 
 /** Below this, a job isn't shown as a match on Home even if it's the right kind of role. */
 export const MIN_BEST_SCORE = 45;

@@ -66,6 +66,22 @@ export async function GET(request: NextRequest) {
     }
 
     const step = request.nextUrl.searchParams.get("step");
+    if (step === "prepare" || step === "notify") {
+      // Only fresh jobs: close anything posted more than 3 weeks ago.
+      await withJobLog("expire_stale", async () => {
+        // In batches, for up to a minute: the first run after this went live has a lot to close.
+        const admin = createAdminClient();
+        const until = Date.now() + 60_000;
+        let closed = 0;
+        for (;;) {
+          const { data, error } = await admin.rpc("expire_stale_listings", { p_limit: 1000 });
+          if (error) throw new Error(error.message);
+          closed += Number(data ?? 0);
+          if (Number(data ?? 0) < 1000 || Date.now() > until) break;
+        }
+        return { closed };
+      }).catch(() => null);
+    }
     if (step === "prepare") {
       await closeAbandonedRuns().catch(() => null);
       // Keep the database small: old closed jobs nobody used, and old logs.

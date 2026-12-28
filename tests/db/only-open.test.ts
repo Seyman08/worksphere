@@ -9,12 +9,12 @@ beforeAll(async () => {
   db = await createMigratedDb();
   me = await createAuthUser(db, "me@example.com");
   await db.query(`insert into public.opportunities (category, title, dedupe_key, status, published_at, liveness_result, liveness_checked_at) values
-    ('employment', 'Checked open today', 'a', 'active', now() - interval '25 days', 'open', now()),
+    ('employment', 'Checked open today', 'a', 'active', now() - interval '10 days', 'open', now()),
     ('employment', 'Brand new, not checked yet', 'b', 'active', now(), null, null),
     ('employment', 'Checked open a week ago', 'c', 'active', now() - interval '9 days', 'open', now() - interval '7 days'),
     ('employment', 'Site blocks our checks', 'd', 'active', now(), 'unknown', now()),
     ('employment', 'Closed by the check', 'e', 'removed', now(), 'closed', now()),
-    ('employment', 'On a company board, seen today', 'f', 'active', now() - interval '40 days', null, null),
+    ('employment', 'On a company board, seen today', 'f', 'active', now() - interval '12 days', null, null),
     ('employment', 'On a company board, last seen 5 days ago', 'g', 'active', now(), null, null)`);
   const src = await db.query<{ id: string }>(`select id from public.opportunity_sources where key = 'greenhouse'`);
   await db.query(

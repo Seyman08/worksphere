@@ -13,8 +13,9 @@ beforeAll(async () => {
     ('employment', 'Closed long ago, but saved', 'saved', 'expired'),
     ('employment', 'Closed yesterday', 'recent', 'expired'),
     ('employment', 'Still open', 'open', 'active')`);
-  // Make three of them old (triggers may touch updated_at, so set it last).
-  await db.query(`update public.opportunities set discovered_at = now() - interval '40 days' where dedupe_key in ('old', 'saved', 'open')`);
+  // Make the closed ones old (triggers may touch updated_at, so set it last).
+  // An open job is never older than 3 weeks now, so it stays recent.
+  await db.query(`update public.opportunities set discovered_at = now() - interval '40 days' where dedupe_key in ('old', 'saved')`);
   await db.query(`update public.opportunities set open_proof_until = now() + interval '1 day' where dedupe_key = 'open'`);
   await db.exec(`set session_replication_role = replica`);
   await db.query(`update public.opportunities set updated_at = now() - interval '30 days' where dedupe_key in ('old', 'saved', 'open')`);
