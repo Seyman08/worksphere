@@ -69,24 +69,36 @@ export async function GET(request: NextRequest) {
     if (step === "prepare" || step === "notify") {
       // Only fresh jobs: close anything posted more than 3 weeks ago.
       await withJobLog("expire_stale", async () => {
-        // In batches, for up to a minute: the first run after this went live has a lot to close.
+        // Small batches, for up to a minute. When the database is slow (e.g. its
+        // disk budget is used up), a batch can hit the time limit: then it tries
+        // a smaller one, and stops quietly if even that fails. The next run
+        // carries on, and new listings are closed as they come in anyway.
         const admin = createAdminClient();
         const until = Date.now() + 60_000;
         let closed = 0;
+        let size = 200;
+        let slowed = false;
         for (;;) {
-          const { data, error } = await admin.rpc("expire_stale_listings", { p_limit: 1000 });
-          if (error) throw new Error(error.message);
-          closed += Number(data ?? 0);
-          if (Number(data ?? 0) < 1000 || Date.now() > until) break;
+          const { data, error } = await admin.rpc("expire_stale_listings", { p_limit: size });
+          if (error) {
+            if (!/statement timeout|canceling statement/i.test(error.message)) throw new Error(error.message);
+            slowed = true;
+            if (size <= 25 || Date.now() > until) break;
+            size = Math.max(25, Math.floor(size / 2));
+            continue;
+          }
+          const n = Number(data ?? 0);
+          closed += n;
+          if (n < size || Date.now() > until) break;
         }
-        return { closed };
+        return { closed, batch: size, slowed };
       }).catch(() => null);
     }
     if (step === "prepare") {
       await closeAbandonedRuns().catch(() => null);
       // Keep the database small: old closed jobs nobody used, and old logs.
       const pruned = await withJobLog("prune_old_data", async () => {
-        const { data, error } = await createAdminClient().rpc("prune_old_data", { p_limit: 5000 });
+        const { data, error } = await createAdminClient().rpc("prune_old_data", { p_limit: 1000 });
         if (error) throw new Error(error.message);
         return data;
       }).catch(() => null);
