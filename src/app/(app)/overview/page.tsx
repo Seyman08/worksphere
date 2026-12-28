@@ -35,7 +35,7 @@ export default async function OverviewPage() {
     supabase.from("applications").select("id", count).eq("user_id", user.id).is("deleted_at", null).in("status", ["offer", "negotiation"]),
     supabase.from("reminders").select("id, title, due_at").eq("user_id", user.id).is("completed_at", null).order("due_at").limit(3),
     // Strongest matches across every open listing, best first; a failure here mustn't break Home.
-    bestMatches(user.id, 10).catch(() => ({ rows: [] as ScoredRow[], roles: [] as string[], profileIsEmpty: true })),
+    bestMatches(user.id, 10).catch(() => ({ rows: [] as ScoredRow[], roles: [] as string[], profileIsEmpty: true, skillGaps: [] as string[] })),
     // Pick up where you left off: unfinished forms, and jobs you went to apply for elsewhere.
     supabase.from("drafts").select("key, title, path, updated_at").eq("user_id", user.id).gte("updated_at", fortnight).order("updated_at", { ascending: false }).limit(3),
     supabase

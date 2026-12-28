@@ -50,3 +50,46 @@ describe("what goes into an alert", () => {
     expect(e.text).toContain("https://w.example/discover/new");
   });
 });
+
+import { alertKeywords, alertMessage, titleFits } from "@/server/alerts/logic";
+
+describe("alerts are for the role you typed", () => {
+  it("uses the alert's name when it was saved without search words", () => {
+    expect(alertKeywords("Wordpress Developer", "", "All listings")).toBe("Wordpress Developer");
+    expect(alertKeywords("My alert", "wordpress", "“wordpress”")).toBe("wordpress");
+    expect(alertKeywords("All listings", "", "All listings")).toBeNull();
+    expect(alertKeywords("Remote", "", "Remote")).toBeNull();
+  });
+
+  it("counts a job only when its title says it's that role", () => {
+    const k = "WordPress Developer";
+    expect(titleFits("WordPress Developer (Elementor + Divi)", k)).toBe(true);
+    expect(titleFits("Senior Web Developer – WordPress", k)).toBe(true);
+    expect(titleFits("WordPress Engineer", k)).toBe(true);
+    expect(titleFits("WordPress Development Lead", k)).toBe(true);
+    expect(titleFits("Software Engineer", k)).toBe(false);
+    expect(titleFits("Account Executive", k)).toBe(false);
+    expect(titleFits("Frontend Developer", k)).toBe(false);
+    expect(titleFits("Content Writer (WordPress)", k)).toBe(false);
+  });
+
+  it("other roles work the same way", () => {
+    expect(titleFits("Product Designer", "designer")).toBe(true);
+    expect(titleFits("Marketing Manager", "marketing manager")).toBe(true);
+    expect(titleFits("Sales Manager", "marketing manager")).toBe(false);
+    expect(titleFits("SEO Specialist", "SEO")).toBe(true);
+    expect(titleFits("Senior Engineer", "SEO")).toBe(false);
+  });
+
+  it("says how many, and says so on a day with none", () => {
+    expect(alertMessage("“WordPress Developer”", 3, 100, "daily")).toEqual({
+      title: "3 new “WordPress Developer” jobs today",
+      intro: "Worksphere found 100 new jobs in total today; these are the 3 for “WordPress Developer”.",
+    });
+    expect(alertMessage("“WordPress Developer”", 0, 100, "daily")).toEqual({
+      title: "No new “WordPress Developer” jobs today",
+      intro: "Worksphere found 100 new jobs in total today, but none were “WordPress Developer” roles. We'll check again tomorrow.",
+    });
+    expect(alertMessage("“WordPress Developer”", 0, 0, "weekly").intro).toContain("next Monday");
+  });
+});

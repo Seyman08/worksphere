@@ -22,9 +22,11 @@ function useRun() {
 const selectClass = "h-9 rounded-lg border border-line bg-surface px-2 text-sm";
 
 /** "Get alerts for this search" on the Discover page. */
-export function SaveSearchButton({ query, suggestedName }: { query: string; suggestedName: string }) {
+export function SaveSearchButton({ query, suggestedName, hasKeywords = true }: { query: string; suggestedName: string; hasKeywords?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState(suggestedName);
+  // With no search words, the box asks for the job instead, and that's what the alert looks for.
+  const [name, setName] = useState(hasKeywords ? suggestedName : "");
+  const saveQuery = () => (hasKeywords ? query : [query.replace(/^\?/, ""), `q=${encodeURIComponent(name.trim())}`].filter(Boolean).join("&"));
   const [frequency, setFrequency] = useState<AlertFrequency>("daily");
   const [email, setEmail] = useState(true);
   const { msg, pending, run } = useRun();
@@ -37,11 +39,12 @@ export function SaveSearchButton({ query, suggestedName }: { query: string; sugg
     );
   return (
     <div className="w-full space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4 text-sm sm:w-96">
-      <p className="font-medium">Tell me about new listings for this search</p>
+      <p className="font-medium">{hasKeywords ? "Tell me about new jobs for this search" : "Tell me about new jobs for a role"}</p>
       <label className="block">
-        <span className="text-xs text-ink-soft">Alert name</span>
-        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className="mt-1" />
+        <span className="text-xs text-ink-soft">{hasKeywords ? "Alert name" : "Job title (for example WordPress Developer)"}</span>
+        <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} className="mt-1" placeholder={hasKeywords ? undefined : "WordPress Developer"} />
       </label>
+      <p className="text-xs text-ink-soft">Only jobs with this in their title count. On days with none, we&apos;ll tell you that too.</p>
       <label className="block">
         <span className="text-xs text-ink-soft">How often</span>
         <select value={frequency} onChange={(e) => setFrequency(e.target.value as AlertFrequency)} className={`${selectClass} mt-1 w-full`}>
@@ -68,7 +71,7 @@ export function SaveSearchButton({ query, suggestedName }: { query: string; sugg
         </p>
       ) : null}
       <div className="flex gap-2">
-        <Button size="sm" loading={pending} disabled={msg?.ok} onClick={() => run(() => createSavedSearch({ name, query, frequency, email_enabled: email }))}>
+        <Button size="sm" loading={pending} disabled={msg?.ok} onClick={() => run(() => createSavedSearch({ name, query: saveQuery(), frequency, email_enabled: email }))}>
           Save alert
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>

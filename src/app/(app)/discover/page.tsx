@@ -53,7 +53,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
         description="Jobs, freelance work and contracts from permitted sources, matched to your profile."
         actions={
           <>
-            <SaveSearchButton query={toQueryString({ ...params, page: 1, sort: null })} suggestedName={params.q || describeSearch(params)} />
+            <SaveSearchButton query={toQueryString({ ...params, page: 1, sort: null })} suggestedName={params.q || describeSearch(params)} hasKeywords={Boolean(params.q)} />
             <Link href="/alerts" className={buttonVariants({ variant: "ghost", size: "sm" })}>
               Job alerts
             </Link>

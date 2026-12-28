@@ -7,7 +7,8 @@ import { MATCH_POOL, PAGE_SIZE, effectiveSort, likePattern, parseDiscoverParams,
 import { cleanDescription } from "@/lib/text";
 import { TOO_FAST, allow } from "@/server/rate-limit";
 import { REGIONS, REGION_KEYS, mixByRegion } from "@/lib/regions";
-import { isBestMatch, isCloseMatch, isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
+import { skillKey } from "@/lib/skill-canonical";
+import { isBestMatch, isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
   id: string;
@@ -240,7 +241,7 @@ export function profileSearchQuery(profile: Pick<MatchProfile, "preferredTitles"
  * mention the person's target roles or skills (any age, still open), plus the
  * newest month, each scored against their whole profile.
  */
-export async function bestMatches(userId: string, limit = 12, client?: SupabaseClient): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[] }> {
+export async function bestMatches(userId: string, limit = 12, client?: SupabaseClient): Promise<{ rows: ScoredRow[]; profileIsEmpty: boolean; roles: string[]; skillGaps: string[] }> {
   const supabase = client ?? (await createClient());
   const profile = await loadMatchProfile(userId, client);
   const query = profileSearchQuery(profile);
@@ -262,15 +263,17 @@ export async function bestMatches(userId: string, limit = 12, client?: SupabaseC
   const posted = (r: SearchRow) => new Date(r.published_at ?? r.discovered_at).getTime();
   // Only the kind of work they're after: a job that just shares "developer"
   // or scores low on everything is never someone's best match.
-  // A best match ticks every box (skills 80%+, role, way of working, location);
-  // close matches come after, clearly labelled, never called "best".
+  // A best match ticks every box (skills 80%+, role, way of working, location).
+  // Other jobs for your roles still show (Home, Apply Pack), after the best
+  // ones and clearly labelled, never called "best". Only a job that rules
+  // itself out (wrong way of working, can't hire where you live) is left out.
   const ranked = pool
     .filter((r) => isRelevant(profile, r.title))
     .map((r) => {
       const match = scoreMatch(profile, { ...r, description: r.excerpt });
       return { ...r, match, saved: false, best: isBestMatch(match) };
     })
-    .filter((r) => r.best || (isCloseMatch(r.match) && (r.match.score ?? 0) >= MIN_BEST_SCORE))
+    .filter((r) => r.best || (r.match.score !== null && !ruledOut(r.match)))
     .sort((a, b) => Number(b.best) - Number(a.best) || (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
 
   // Every job here already has fresh proof it's open (search requires it). Ones
@@ -299,10 +302,39 @@ export async function bestMatches(userId: string, limit = 12, client?: SupabaseC
     const savedIds = new Set((saved ?? []).map((s) => s.opportunity_id as string));
     rows = rows.map((r) => ({ ...r, saved: savedIds.has(r.id) }));
   }
-  return { rows: rows as ScoredRow[], profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0, roles: profile.preferredTitles };
+  return {
+    rows: rows as ScoredRow[],
+    profileIsEmpty: profile.skills.length === 0 && profile.preferredTitles.length === 0,
+    roles: profile.preferredTitles,
+    skillGaps: skillGaps(profile, pool),
+  };
+}
+
+/**
+ * The skills that most often stop the right kind of job (your role, a way of
+ * working and place that suit you) from being a best match. Only a hint:
+ * people add the ones they really have.
+ */
+function skillGaps(profile: MatchProfile, pool: SearchRow[]): string[] {
+  if (!profile.skills.length) return [];
+  const mine = new Set(profile.skills.map(skillKey));
+  const counts = new Map<string, number>();
+  for (const r of pool) {
+    if (!isRelevant(profile, r.title)) continue;
+    const m = scoreMatch(profile, { ...r, description: r.excerpt });
+    const f = (k: string) => m.factors.find((x) => x.key === k)?.status;
+    if (f("title") !== "match" || f("arrangement") === "mismatch" || f("location") === "mismatch") continue;
+    for (const sk of r.skills ?? []) if (!mine.has(skillKey(sk))) counts.set(sk, (counts.get(sk) ?? 0) + 1);
+  }
+  return [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k]) => k);
 }
 
 /** Below this, a job isn't shown as a match on Home even if it's the right kind of role. */
 export const MIN_BEST_SCORE = 45;
+
+/** A job that can't work for you: not your kind of role, the wrong way of working, or it can't hire where you live. */
+function ruledOut(m: MatchResult): boolean {
+  return ["title", "arrangement", "location"].some((k) => m.factors.find((f) => f.key === k)?.status === "mismatch");
+}
 
 const parseBestParams = (): DiscoverParams => parseDiscoverParams({ sort: "newest" });

@@ -5,6 +5,8 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { userHasFeature } from "@/lib/entitlements";
 import { botUsername, telegramConfigured } from "./send";
+import { morningPackFor } from "@/server/apply-pack-ping";
+import { allow, TOO_FAST } from "@/server/rate-limit";
 
 type Result<T = undefined> = { ok: true; data?: T; message?: string } | { ok: false; message: string };
 
@@ -51,4 +53,25 @@ export async function setMorningPack(on: boolean): Promise<Result> {
   const { error } = await supabase.from("telegram_links").update({ morning_pack: on }).eq("user_id", id);
   revalidatePath("/settings");
   return error ? { ok: false, message: "We couldn't change that. Try again." } : { ok: true, message: on ? "Morning message is on." : "Morning message is off." };
+}
+
+/** Sends this morning's message now, as a test. Doesn't use up tomorrow's message. */
+export async function sendTestMorningPack(): Promise<Result> {
+  if (!telegramConfigured()) return { ok: false, message: "Telegram alerts aren't switched on for this site yet." };
+  const { id } = await userId();
+  if (!id) return { ok: false, message: "Your session has ended. Sign in again." };
+  if (!(await allow("share", `telegram-test:${id}`))) return { ok: false, message: TOO_FAST };
+  const admin = createAdminClient();
+  const { data: link } = await admin.from("telegram_links").select("user_id, last_pack_ids, last_pack_at, last_nudge_at, enabled").eq("user_id", id).maybeSingle();
+  if (!link) return { ok: false, message: "Connect Telegram first." };
+  if (!link.enabled) return { ok: false, message: "Your Telegram alerts are paused. Turn them on, then try again." };
+  try {
+    const outcome = await morningPackFor(admin, link, { test: true });
+    if (outcome === "sent") return { ok: true, message: "Sent. Check Telegram: it has today's matches." };
+    if (outcome === "nudged") return { ok: true, message: "Sent. No job ticked every box today, so Telegram has a note on how to get more matches." };
+    if (outcome === "no_plan") return { ok: false, message: "Telegram alerts come with Pro and Premium." };
+    return { ok: false, message: "Telegram didn't accept the message. Open the bot, press Start, then try again." };
+  } catch {
+    return { ok: false, message: "We couldn't send the test. Try again in a minute." };
+  }
 }

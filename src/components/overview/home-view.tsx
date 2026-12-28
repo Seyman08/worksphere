@@ -76,6 +76,10 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
     </>
   ) : null;
   const fits = best?.match.factors.filter((f) => f.status === "match").slice(0, 3) ?? [];
+  // For a top pick that isn't a best match: which of the four boxes don't tick yet.
+  const notYet = best && !best.best
+    ? best.match.factors.filter((f) => ["skills", "title", "arrangement", "location"].includes(f.key) && f.status !== "match").map((f) => f.label.toLowerCase())
+    : [];
   const dayBadge = (iso: string, i: number) => {
     const d = new Date(iso);
     return (
@@ -157,7 +161,7 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
                     </p>
                   ) : (
                     <p id="best-match" className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-black text-ink">
-                      Closest match today
+                      Top pick for your roles today
                     </p>
                   )}
                   {open ? <p className="mt-2 flex items-center gap-1.5 text-xs font-extrabold text-success-600 sm:hidden">{open}</p> : null}
@@ -165,6 +169,11 @@ export function HomeView({ data, below, top }: { data: HomeData; below?: ReactNo
                 </div>
               </div>
               <div className="mt-3 sm:hidden">{details}</div>
+              {notYet.length ? (
+                <p className="mt-3 text-sm text-ink-soft">
+                  Not a best match yet: {notYet.join(" and ")} {notYet.length === 1 ? "doesn't" : "don't"} fully tick. Open it to see what&apos;s missing.
+                </p>
+              ) : null}
               {fits.length ? (
                 <ul className="mt-4 flex flex-wrap gap-2" aria-label="Why it fits you">
                   {fits.map((f) => (

@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form-controls";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { describeSearch, paramsFromQuery, toQueryString } from "@/lib/discovery-params";
+import { alertKeywords } from "@/server/alerts/logic";
 import { getEntitlements } from "@/lib/entitlements";
 import { createClient } from "@/lib/supabase/server";
 import type { AlertFrequency } from "@/lib/validation/alerts";
@@ -68,14 +69,19 @@ export default async function AlertsPage() {
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
           {alerts.map((a) => {
-            const params = paramsFromQuery(a.query);
+            const saved = paramsFromQuery(a.query);
+            const keywords = alertKeywords(a.name, saved.q, describeSearch(saved));
+            const params = keywords ? { ...saved, q: keywords } : saved;
             return (
               <li key={a.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
                 <div className="min-w-0">
                   <Link href={`/discover${toQueryString(params, { sort: "discovered" })}`} className="font-medium text-brand-700 hover:underline">
                     {a.name}
                   </Link>
-                  <p className="text-sm text-ink-soft">{describeSearch(params)}</p>
+                  <p className="text-sm text-ink-soft">
+                    {keywords ? `Jobs with “${keywords}” in the title` : "Every new listing"}
+                    {describeSearch({ ...params, q: "" }) !== "All listings" ? ` · ${describeSearch({ ...params, q: "" })}` : ""}
+                  </p>
                   <p className="text-xs text-ink-faint">
                     Last checked {fmt(a.last_checked_at)}
                     {a.last_notified_at ? ` · last alert ${fmt(a.last_notified_at)}` : ""}
@@ -87,7 +93,7 @@ export default async function AlertsPage() {
           })}
         </ul>
       )}
-      <p className="mt-4 text-xs text-ink-faint">New listings are fetched once a day, and alerts are checked straight after. You won&apos;t be told twice about the same listing, or about ones you&apos;ve already saved or tracked.</p>
+      <p className="mt-4 text-xs text-ink-faint">New listings are fetched once a day, and alerts are checked straight after. Only jobs with your alert&apos;s words in the title count, and on a day with none you&apos;ll get a short note saying so. You won&apos;t be told twice about the same listing, or about ones you&apos;ve already saved or tracked.</p>
     </>
   );
 }

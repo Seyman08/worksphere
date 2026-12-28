@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/form-controls";
-import { setMorningPack, setTelegramEnabled, startTelegramLink, unlinkTelegram } from "@/server/telegram/actions";
+import { sendTestMorningPack, setMorningPack, setTelegramEnabled, startTelegramLink, unlinkTelegram } from "@/server/telegram/actions";
 
 export function TelegramCard({
   available,
@@ -71,10 +71,15 @@ export function TelegramCard({
                 className="mt-0.5 size-4 shrink-0 accent-brand-600"
               />
               <span>
-                Morning message: &ldquo;Your Apply Pack is ready&rdquo;, with today&apos;s best new matches (about 7:40am Lagos time). Only sent when
-                there&apos;s something new.
+                Morning message: &ldquo;Your Apply Pack is ready&rdquo;, with today&apos;s best new matches (about 7:40am Lagos time). On days
+                when no job ticks every box, you get a short note instead, at most once a week.
               </span>
             </label>
+          ) : null}
+          {enabled && morningPack ? (
+            <Button variant="secondary" disabled={pending} onClick={() => run(sendTestMorningPack)}>
+              <Send aria-hidden /> Send me a test now
+            </Button>
           ) : null}
         </>
       ) : (
