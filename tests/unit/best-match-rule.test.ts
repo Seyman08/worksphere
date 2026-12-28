@@ -70,3 +70,17 @@ describe("best match means every box ticks", () => {
     expect(isBestMatch(scoreMatch(me, job({ arrangement: "on_site", country: "NG", location_text: "Lagos, Nigeria" })))).toBe(false);
   });
 });
+
+import { roleRank } from "@/lib/matching";
+
+describe("jobs for your roles come first, in the order of your roles", () => {
+  const p = { preferredTitles: ["WordPress Developer", "Web Developer"] };
+  it("puts your first role first, whatever the skills", () => {
+    const titles = ["Web Developer", "Senior WordPress Developer", "WordPress Engineer", "Web Designer", "Frontend Developer (WordPress)"];
+    const sorted = [...titles].sort((a, b) => roleRank(p, a) - roleRank(p, b));
+    expect(sorted.slice(0, 2)).toEqual(["Senior WordPress Developer", "WordPress Engineer"]);
+    expect(roleRank(p, "Web Developer")).toBeLessThan(roleRank(p, "Web Designer"));
+    expect(roleRank(p, "Frontend Developer (WordPress)")).toBeLessThan(roleRank(p, "Web Designer"));
+    expect(roleRank(p, "Account Executive")).toBe(1000);
+  });
+});

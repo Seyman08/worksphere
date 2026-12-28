@@ -8,7 +8,7 @@ import { cleanDescription } from "@/lib/text";
 import { TOO_FAST, allow } from "@/server/rate-limit";
 import { REGIONS, REGION_KEYS, mixByRegion } from "@/lib/regions";
 import { skillKey } from "@/lib/skill-canonical";
-import { isBestMatch, isRelevant, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
+import { isBestMatch, isRelevant, roleRank, roleSpellings, scoreMatch, titleTier, toMatchProfile, type MatchProfile, type MatchResult } from "@/lib/matching";
 
 export type SearchRow = {
   id: string;
@@ -264,17 +264,19 @@ export async function bestMatches(userId: string, limit = 12, client?: SupabaseC
   // Only the kind of work they're after: a job that just shares "developer"
   // or scores low on everything is never someone's best match.
   // A best match ticks every box (skills 80%+, role, way of working, location).
-  // Other jobs for your roles still show (Home, Apply Pack), after the best
-  // ones and clearly labelled, never called "best". Only a job that rules
-  // itself out (wrong way of working, can't hire where you live) is left out.
+  // Every job for your roles shows (Home, Apply Pack), even if your profile
+  // doesn't list the skills it asks for; only "best" ones get that label. Only a
+  // job that rules itself out (wrong way of working, can't hire where you live) is left out.
   const ranked = pool
     .filter((r) => isRelevant(profile, r.title))
     .map((r) => {
       const match = scoreMatch(profile, { ...r, description: r.excerpt });
-      return { ...r, match, saved: false, best: isBestMatch(match) };
+      return { ...r, match, saved: false, best: isBestMatch(match), rank: roleRank(profile, r.title) };
     })
-    .filter((r) => r.best || (r.match.score !== null && !ruledOut(r.match)))
-    .sort((a, b) => Number(b.best) - Number(a.best) || (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
+    .filter((r) => r.best || !ruledOut(r.match))
+    // Your first role first (WordPress Developer before Web Developer), whatever
+    // the skills; within a role, best matches, then the highest score, then the newest.
+    .sort((a, b) => a.rank - b.rank || Number(b.best) - Number(a.best) || (b.match.score ?? 0) - (a.match.score ?? 0) || posted(b) - posted(a));
 
   // Every job here already has fresh proof it's open (search requires it). Ones
   // not re-checked in 12 hours are checked again in the background, after the

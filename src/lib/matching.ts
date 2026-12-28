@@ -363,3 +363,19 @@ export function titleTier(query: string, title: string): number {
   if (words.length && words.every((w) => have.has(w))) return 2;
   return words.some((w) => !GENERIC_ROLE.has(w) && have.has(w)) ? 1 : 0;
 }
+
+/**
+ * Where a job sits for someone's roles, lower first: jobs for their first role
+ * ("WordPress Developer") come before jobs for their second ("Web Developer"),
+ * and the whole role in the title comes before just one word of it. Skills
+ * don't move a job here: the role on the profile is what they're looking for.
+ */
+export function roleRank(profile: Pick<MatchProfile, "preferredTitles">, title: string): number {
+  let rank = 1000;
+  profile.preferredTitles.forEach((role, i) => {
+    const tier = Math.max(...roleSpellings(role).map((r) => titleTier(r, title)));
+    if (tier >= 2) rank = Math.min(rank, i * 10 + (3 - tier));
+    else if (tier === 1) rank = Math.min(rank, 100 + i);
+  });
+  return rank;
+}
